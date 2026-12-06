@@ -1,9 +1,12 @@
 // ==UserScript==
-// @name         Antigravity 同款节日雪花与边缘冰霜 (通用版)
-// @namespace    https://github.com/Kirosca/Antigravity-Hans
-// @version      1.0.0
-// @description  完整还原 Google Antigravity v2.38.0 节日限定特效（输入框顶部飘雪 + 高斯核真实积雪 + 打字/发送扬雪粒子 + 卡片边缘分形冰霜与打字融霜），移除日期限制与 Hide snow 按钮，适配主流 AI 对话站点与任意网页输入框，并支持手动点选任意元素挂载。
-// @author       Extracted from Antigravity v2.38.0 & Generalized
+// @name         Antigravity 同款节日与氛围特效 (10套主题通用版)
+// @namespace    https://github.com/Kirosca/antigravity-holiday-snow
+// @version      2.0.0
+// @description  完整还原 Google Antigravity v2.38.0 节日限定特效（冬雪与冰霜），并扩展 10 套纯 Canvas 程序化氛围主题（冬雪/樱花/萤火虫/细雨/落叶/烟花/桂花/余烬/极光/电路脉冲），支持打字与发送联动、Alt+S 快捷键与可视化面板实时切换、主流 AI 站点自动挂载及任意网页手动点选挂载。
+// @author       Kirosca
+// @homepageURL  https://github.com/Kirosca/antigravity-holiday-snow
+// @downloadURL  https://raw.githubusercontent.com/Kirosca/antigravity-holiday-snow/main/antigravity-holiday-snow.user.js
+// @updateURL    https://raw.githubusercontent.com/Kirosca/antigravity-holiday-snow/main/antigravity-holiday-snow.user.js
 // @match        *://*/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -20,33 +23,42 @@
   window.__agHolidayUniversalInstalled = true;
 
   // ============================================================================
-  // 1. 配置持久化与油猴菜单
+  // 1. 主题注册表与持久化配置
   // ============================================================================
+  const THEMES = [
+    { id: 'snow', icon: '❄️', name: '冬雪与冰霜', desc: 'Antigravity 原版飘雪积雪 + 边缘分形冰霜' },
+    { id: 'sakura', icon: '🌸', name: '春季樱花', desc: '粉白花瓣翻转飘落 + 顶边停驻 + 暖粉花枝晕' },
+    { id: 'firefly', icon: '✨', name: '夏夜萤火虫', desc: '暖黄青绿光点呼吸游走 + 星雾微光' },
+    { id: 'rain', icon: '🌧️', name: '细雨与水珠', desc: '斜向细雨丝 + 顶边涟漪水花 + 玻璃水珠' },
+    { id: 'autumn', icon: '🍁', name: '秋季落叶', desc: '银杏与枫叶飘落堆积 + 琥珀叶脉暖光' },
+    { id: 'fireworks', icon: '🎆', name: '跨年烟花', desc: '金红星屑 + 顶边微型烟花绽放 + 金箔微粒' },
+    { id: 'osmanthus', icon: '🌕', name: '中秋桂花', desc: '淡金四瓣桂花粒飘落堆积 + 冷月银白月晕' },
+    { id: 'ember', icon: '🔥', name: '篝火余烬', desc: '橙红火星自顶边向上升腾 + 暖橙余温呼吸' },
+    { id: 'aurora', icon: '🌌', name: '极光流带', desc: '青绿紫蓝多层极光波浪流动 + 极光圆角弧' },
+    { id: 'circuit', icon: '⚡', name: '电路脉冲', desc: '顶边脉冲光点巡航 + 45°折线电路纹路生长' },
+  ];
+
   const HOST = location.hostname || 'local';
-  const STORAGE_KEY_GLOBAL = 'ag_holiday_global_cfg_v1';
-  const STORAGE_KEY_SITE = `ag_holiday_site_cfg_v1_${HOST}`;
+  const STORAGE_KEY_GLOBAL = 'ag_holiday_global_cfg_v2';
+  const STORAGE_KEY_SITE = `ag_holiday_site_cfg_v2_${HOST}`;
 
   const DEFAULT_GLOBAL = {
-    enableSnow: true,
-    enableFrost: true,
-    themeMode: 'auto', // 'auto' | 'dark' | 'light'
+    theme: 'snow',
+    enableTop: true,
+    enableCorner: true,
+    colorMode: 'auto', // 'auto' | 'dark' | 'light'
     defaultEnabled: true,
   };
 
   const DEFAULT_SITE = {
-    enabled: null, // null 表示跟随 defaultEnabled
+    enabled: null,
     customSelector: '',
   };
 
   function gmGet(key, fallback) {
     try {
-      if (typeof GM_getValue === 'function') {
-        const raw = GM_getValue(key, null);
-        if (raw) return { ...fallback, ...JSON.parse(raw) };
-      } else {
-        const raw = localStorage.getItem(key);
-        if (raw) return { ...fallback, ...JSON.parse(raw) };
-      }
+      const raw = typeof GM_getValue === 'function' ? GM_getValue(key, null) : localStorage.getItem(key);
+      if (raw) return { ...fallback, ...JSON.parse(raw) };
     } catch (_e) {}
     return { ...fallback };
   }
@@ -60,66 +72,27 @@
   }
 
   let globalCfg = gmGet(STORAGE_KEY_GLOBAL, DEFAULT_GLOBAL);
+  if (!THEMES.some((t) => t.id === globalCfg.theme)) globalCfg.theme = 'snow';
   let siteCfg = gmGet(STORAGE_KEY_SITE, DEFAULT_SITE);
 
   function isSiteEnabled() {
     return siteCfg.enabled === null ? globalCfg.defaultEnabled : !!siteCfg.enabled;
   }
 
+  function getThemeMeta(id = globalCfg.theme) {
+    return THEMES.find((t) => t.id === id) || THEMES[0];
+  }
+
   // ============================================================================
-  // 2. 官方配色与数学工具（原汁原味还原 Antigravity v2.38.0）
+  // 2. 通用数学与 Canvas 工具
   // ============================================================================
   const FROST_MAX_SPAN = 175 * (1 + 0.36);
-
-  const FROST_PALETTE_DARK = {
-    hazeRgb: '196,224,255',
-    hazeAlpha0: 0.13,
-    hazeAlpha1: 0.05,
-    speckRgb: '230,242,255',
-    speckAlphaScale: 1,
-    fernRgb: '226,240,255',
-    fernAlphaScale: 1,
-    rimRgb: '235,246,255',
-    rimAlpha: 0.42,
-  };
-
-  const FROST_PALETTE_LIGHT = {
-    hazeRgb: '110,162,218',
-    hazeAlpha0: 0.14,
-    hazeAlpha1: 0.055,
-    speckRgb: '74,128,188',
-    speckAlphaScale: 0.85,
-    fernRgb: '62,118,182',
-    fernAlphaScale: 1.05,
-    rimRgb: '92,152,216',
-    rimAlpha: 0.42,
-  };
-
-  const SNOW_PALETTE_DARK = {
-    flakeRgb: '255,255,255',
-    flakeAlphaScale: 1,
-    puffRgb: '255,255,255',
-    puffAlphaScale: 0.85,
-    driftTopRgba: 'rgba(255,255,255,0.98)',
-    driftBottomRgba: 'rgba(206,224,246,0.95)',
-    driftStrokeRgba: '',
-  };
-
-  const SNOW_PALETTE_LIGHT = {
-    flakeRgb: '110,162,218',
-    flakeAlphaScale: 0.85,
-    puffRgb: '92,152,216',
-    puffAlphaScale: 0.78,
-    driftTopRgba: 'rgba(235,245,255,0.98)',
-    driftBottomRgba: 'rgba(168,204,240,0.92)',
-    driftStrokeRgba: 'rgba(92,152,216,0.38)',
-  };
 
   function clamp01(v) {
     return Math.max(0, Math.min(1, v));
   }
 
-  function calcFrostGrow(textLength) {
+  function calcCornerGrow(textLength) {
     return 1 - Math.min(1, Math.max(0, textLength) / 24) * 0.94;
   }
 
@@ -152,10 +125,9 @@
     return Number.isFinite(n) && n > 0 ? n : 20;
   }
 
-  // 自动检测宿主元素所在区域是深色还是浅色主题
   function detectIsLight(el) {
-    if (globalCfg.themeMode === 'dark') return false;
-    if (globalCfg.themeMode === 'light') return true;
+    if (globalCfg.colorMode === 'dark') return false;
+    if (globalCfg.colorMode === 'light') return true;
     let cur = el;
     while (cur && cur.nodeType === 1) {
       const bg = window.getComputedStyle(cur).backgroundColor;
@@ -163,24 +135,74 @@
       if (m) {
         const alpha = m[4] === undefined ? 1 : parseFloat(m[4]);
         if (alpha > 0.2) {
-          const r = parseInt(m[1], 10);
-          const g = parseInt(m[2], 10);
-          const b = parseInt(m[3], 10);
-          const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-          return luminance > 0.55;
+          const lum = (0.299 * parseInt(m[1], 10) + 0.587 * parseInt(m[2], 10) + 0.114 * parseInt(m[3], 10)) / 255;
+          return lum > 0.55;
         }
       }
       cur = cur.parentElement;
     }
-    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-      return false;
+    return !(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  }
+
+  function buildCornerDropArray(len) {
+    const arr = new Float32Array(len);
+    for (let i = 0; i < len; i++) {
+      const dEdge = Math.min(i, len - 1 - i);
+      if (dEdge >= 26) arr[i] = 0;
+      else {
+        const dx = 26 - dEdge;
+        arr[i] = 26 - Math.sqrt(Math.max(0, 676 - dx * dx));
+      }
     }
-    return true;
+    return arr;
   }
 
   // ============================================================================
-  // 3. 边缘冰霜渲染引擎（Frost: 冷雾 + 1300 冰晶微粒 + 递归分形冰花 + 圆角高光）
+  // 3. 角落附着层渲染引擎（10 套主题统一接口）
   // ============================================================================
+  const CORNER_PALETTES = {
+    snow: {
+      dark: { haze: '196,224,255', h0: 0.13, h1: 0.05, speck: '230,242,255', sa: 1, branch: '226,240,255', ba: 1, rim: '235,246,255', ra: 0.42, style: 'fern' },
+      light: { haze: '110,162,218', h0: 0.14, h1: 0.055, speck: '74,128,188', sa: 0.85, branch: '62,118,182', ba: 1.05, rim: '92,152,216', ra: 0.42, style: 'fern' },
+    },
+    sakura: {
+      dark: { haze: '255,188,212', h0: 0.14, h1: 0.05, speck: '255,214,228', sa: 0.9, branch: '255,176,204', ba: 0.85, rim: '255,202,220', ra: 0.42, style: 'twig' },
+      light: { haze: '236,120,160', h0: 0.13, h1: 0.045, speck: '226,102,146', sa: 0.78, branch: '210,92,136', ba: 0.85, rim: '232,114,156', ra: 0.4, style: 'twig' },
+    },
+    firefly: {
+      dark: { haze: '150,235,170', h0: 0.12, h1: 0.045, speck: '245,242,150', sa: 0.95, branch: '165,240,185', ba: 0.45, rim: '215,246,162', ra: 0.36, style: 'stardust' },
+      light: { haze: '76,178,118', h0: 0.12, h1: 0.04, speck: '198,162,36', sa: 0.85, branch: '66,162,108', ba: 0.4, rim: '98,186,124', ra: 0.36, style: 'stardust' },
+    },
+    rain: {
+      dark: { haze: '156,204,242', h0: 0.13, h1: 0.05, speck: '210,234,255', sa: 0.75, branch: '205,232,255', ba: 0.95, rim: '192,226,255', ra: 0.4, style: 'droplets' },
+      light: { haze: '86,144,202', h0: 0.14, h1: 0.05, speck: '66,124,184', sa: 0.7, branch: '66,126,188', ba: 0.9, rim: '82,142,204', ra: 0.42, style: 'droplets' },
+    },
+    autumn: {
+      dark: { haze: '248,166,88', h0: 0.14, h1: 0.05, speck: '255,204,128', sa: 0.9, branch: '246,158,76', ba: 0.9, rim: '255,192,116', ra: 0.42, style: 'fern' },
+      light: { haze: '214,116,38', h0: 0.13, h1: 0.045, speck: '194,96,24', sa: 0.8, branch: '188,92,26', ba: 0.88, rim: '216,122,42', ra: 0.42, style: 'fern' },
+    },
+    fireworks: {
+      dark: { haze: '255,190,96', h0: 0.14, h1: 0.05, speck: '255,216,122', sa: 1.05, branch: '255,126,112', ba: 0.7, rim: '255,208,118', ra: 0.45, style: 'stardust' },
+      light: { haze: '222,126,32', h0: 0.13, h1: 0.045, speck: '204,96,28', sa: 0.9, branch: '206,68,62', ba: 0.7, rim: '220,136,42', ra: 0.44, style: 'stardust' },
+    },
+    osmanthus: {
+      dark: { haze: '248,236,192', h0: 0.16, h1: 0.06, speck: '252,216,118', sa: 0.95, branch: '248,224,148', ba: 0.6, rim: '250,236,184', ra: 0.46, style: 'moon' },
+      light: { haze: '216,174,64', h0: 0.14, h1: 0.05, speck: '196,144,24', sa: 0.85, branch: '198,150,36', ba: 0.55, rim: '212,168,54', ra: 0.42, style: 'moon' },
+    },
+    ember: {
+      dark: { haze: '255,112,48', h0: 0.15, h1: 0.055, speck: '255,176,84', sa: 1.0, branch: '255,126,64', ba: 0.6, rim: '255,148,74', ra: 0.46, style: 'stardust' },
+      light: { haze: '224,84,28', h0: 0.13, h1: 0.045, speck: '208,78,24', sa: 0.88, branch: '214,88,34', ba: 0.55, rim: '228,104,42', ra: 0.42, style: 'stardust' },
+    },
+    aurora: {
+      dark: { haze: '92,238,208', h0: 0.15, h1: 0.06, speck: '164,196,255', sa: 0.7, branch: '154,132,255', ba: 0.75, rim: '112,242,218', ra: 0.52, style: 'aurora' },
+      light: { haze: '36,168,156', h0: 0.14, h1: 0.05, speck: '96,118,222', sa: 0.65, branch: '118,86,214', ba: 0.7, rim: '48,176,164', ra: 0.48, style: 'aurora' },
+    },
+    circuit: {
+      dark: { haze: '76,206,255', h0: 0.12, h1: 0.045, speck: '132,226,255', sa: 0.85, branch: '96,214,255', ba: 1.0, rim: '116,226,255', ra: 0.46, style: 'circuit' },
+      light: { haze: '24,126,212', h0: 0.12, h1: 0.045, speck: '20,112,196', sa: 0.8, branch: '22,118,204', ba: 0.95, rim: '34,132,218', ra: 0.46, style: 'circuit' },
+    },
+  };
+
   const specksCache = new Map();
   const fernsCache = new Map();
 
@@ -194,7 +216,7 @@
   }
 
   function lruSet(map, key, val) {
-    if (map.size >= 16) {
+    if (map.size >= 24) {
       const firstKey = map.keys().next().value;
       if (firstKey !== undefined) map.delete(firstKey);
     }
@@ -229,38 +251,29 @@
     let ferns = lruGet(fernsCache, fernKey);
     if (!ferns) {
       const rand = createRng(seed + 99);
-      const rawFerns = [];
+      const raw = [];
       for (let x = radius - 2; x < 150 * scale; x += 9 + rand() * 7) {
-        rawFerns.push({ x, y: 0, a: Math.PI / 2 + (rand() - 0.5) * 0.9, d: x });
+        raw.push({ x, y: 0, a: Math.PI / 2 + (rand() - 0.5) * 0.9, d: x });
       }
       for (let y = radius - 2; y < 84 * scale + 12; y += 9 + rand() * 7) {
-        rawFerns.push({ x: 0, y, a: (rand() - 0.5) * 0.9, d: y * 1.7 });
+        raw.push({ x: 0, y, a: (rand() - 0.5) * 0.9, d: y * 1.7 });
       }
       for (let i = 0; i < 2; i++) {
         const ang = Math.PI + ((i + 0.5) / 2) * (Math.PI / 2);
-        rawFerns.push({
+        raw.push({
           x: radius + Math.cos(ang) * radius,
           y: radius + Math.sin(ang) * radius,
           a: ang + Math.PI + (rand() - 0.5) * 0.4,
           d: 30 * scale,
         });
       }
-      ferns = rawFerns.map((f, idx) => {
+      ferns = raw.map((f, idx) => {
         const near = 1 - clamp01(f.d / (150 * scale));
         const len = (5 + 24 * Math.pow(near, 1.3)) * Math.pow(scale, 0.5) * (0.6 + rand() * 0.7);
-        return {
-          seed: seed * 13 + idx * 101,
-          x: f.x,
-          y: f.y,
-          a: f.a,
-          len,
-          near,
-          baseAlpha: 0.1 + 0.3 * near,
-        };
+        return { seed: seed * 13 + idx * 101, x: f.x, y: f.y, a: f.a, len, near, baseAlpha: 0.1 + 0.3 * near };
       });
       lruSet(fernsCache, fernKey, ferns);
     }
-
     return { specks, ferns };
   }
 
@@ -304,7 +317,63 @@
     }
   }
 
-  function drawFrostCorner(ctx, ox, oy, sx, sy, scale, seed, grow, radius, palette) {
+  function drawCircuitTraces(ctx, seed, scale, grow, palette) {
+    const rand = createRng(seed + 303);
+    const count = Math.max(5, Math.round(12 * scale));
+    ctx.strokeStyle = `rgb(${palette.branch})`;
+    ctx.fillStyle = `rgb(${palette.branch})`;
+    for (let i = 0; i < count; i++) {
+      const fromTop = i % 2 === 0;
+      let x = fromTop ? 14 + rand() * 115 * scale : 2;
+      let y = fromTop ? 2 : 14 + rand() * 72 * scale;
+      let angle = fromTop ? Math.PI / 2 : 0;
+      const segs = 2 + Math.floor(rand() * 3);
+      const baseAlpha = (0.14 + rand() * 0.24) * palette.ba * grow;
+      ctx.globalAlpha = clamp01(baseAlpha);
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      for (let s = 0; s < segs; s++) {
+        const segLen = (10 + rand() * 24) * scale * grow;
+        x += Math.cos(angle) * segLen;
+        y += Math.sin(angle) * segLen;
+        ctx.lineTo(x, y);
+        angle += (rand() > 0.5 ? 1 : -1) * (Math.PI / 4);
+      }
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawDroplets(ctx, seed, span, grow, palette) {
+    const rand = createRng(seed + 505);
+    const count = Math.round(18 * (span / 175) + 6);
+    for (let i = 0; i < count; i++) {
+      const dist = Math.pow(rand(), 1.3) * span * 0.85;
+      const ang = (rand() * Math.PI) / 2;
+      const x = Math.cos(ang) * dist;
+      const y = Math.sin(ang) * dist;
+      const r = 1.4 + rand() * 2.8;
+      const alpha = clamp01((1 - dist / span) * (0.28 + rand() * 0.32) * grow);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = `rgba(${palette.branch}, 0.28)`;
+      ctx.strokeStyle = `rgba(${palette.rim}, 0.72)`;
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // 水珠高光点
+      ctx.fillStyle = `rgba(255,255,255,${0.65 * alpha})`;
+      ctx.beginPath();
+      ctx.arc(x - r * 0.32, y - r * 0.32, Math.max(0.5, r * 0.28), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawCornerEffect(ctx, ox, oy, sx, sy, scale, seed, grow, radius, palette) {
     const span = 175 * scale * (0.25 + 0.75 * grow);
     if (span <= 1) return;
     const clampedRadius = Math.max(1, Math.min(radius, span));
@@ -314,50 +383,85 @@
     ctx.translate(ox, oy);
     ctx.scale(sx, sy);
 
+    // 1. 角落径向氛围雾
     const hazeGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, span);
-    hazeGrad.addColorStop(0, `rgba(${palette.hazeRgb},${palette.hazeAlpha0 * grow})`);
-    hazeGrad.addColorStop(0.45, `rgba(${palette.hazeRgb},${palette.hazeAlpha1 * grow})`);
-    hazeGrad.addColorStop(1, `rgba(${palette.hazeRgb},0)`);
+    hazeGrad.addColorStop(0, `rgba(${palette.haze},${palette.h0 * grow})`);
+    hazeGrad.addColorStop(0.45, `rgba(${palette.haze},${palette.h1 * grow})`);
+    hazeGrad.addColorStop(1, `rgba(${palette.haze},0)`);
     ctx.fillStyle = hazeGrad;
     ctx.fillRect(0, 0, span, span);
 
-    const maxSpeckAlpha = 0.35 * palette.speckAlphaScale * grow;
+    // 2. 月晕 / 极光附加柔光层
+    if (palette.style === 'moon') {
+      const moonGrad = ctx.createRadialGradient(18 * scale, 18 * scale, 2, 18 * scale, 18 * scale, span * 0.65);
+      moonGrad.addColorStop(0, `rgba(${palette.rim},${0.22 * grow})`);
+      moonGrad.addColorStop(0.5, `rgba(${palette.haze},${0.08 * grow})`);
+      moonGrad.addColorStop(1, `rgba(${palette.haze},0)`);
+      ctx.fillStyle = moonGrad;
+      ctx.fillRect(0, 0, span, span);
+    } else if (palette.style === 'aurora') {
+      const aGrad = ctx.createLinearGradient(0, 0, span * 0.9, span * 0.6);
+      aGrad.addColorStop(0, `rgba(${palette.haze},${0.18 * grow})`);
+      aGrad.addColorStop(0.5, `rgba(${palette.branch},${0.12 * grow})`);
+      aGrad.addColorStop(1, `rgba(${palette.branch},0)`);
+      ctx.fillStyle = aGrad;
+      ctx.fillRect(0, 0, span, span);
+    }
+
+    // 3. 8 级分桶微粒层（冰晶 / 金箔 / 星尘 / 桂花微粒）
+    const speckFactor = palette.style === 'droplets' || palette.style === 'aurora' ? 0.35 : 1;
+    const maxSpeckAlpha = 0.35 * palette.sa * grow * speckFactor;
     if (maxSpeckAlpha > 0.002) {
       const buckets = Array.from({ length: 8 }, () => []);
-      for (const s of specks) {
+      const step = palette.style === 'stardust' ? 3 : 1;
+      for (let i = 0; i < specks.length; i += step) {
+        const s = specks[i];
         if (s.d > span) continue;
-        const a = (1 - s.d / span) * s.baseAlpha * palette.speckAlphaScale * grow;
+        const a = (1 - s.d / span) * s.baseAlpha * palette.sa * grow * speckFactor;
         const idx = Math.min(7, Math.floor((a / maxSpeckAlpha) * 8));
         if (idx >= 0) buckets[idx].push(s);
       }
-      ctx.fillStyle = `rgb(${palette.speckRgb})`;
+      ctx.fillStyle = `rgb(${palette.speck})`;
       for (let i = 0; i < 8; i++) {
         const list = buckets[i];
         if (!list.length) continue;
         ctx.globalAlpha = clamp01(((i + 0.5) / 8) * maxSpeckAlpha);
-        for (const s of list) ctx.fillRect(s.x, s.y, s.size, s.size);
+        for (const s of list) {
+          const sz = palette.style === 'stardust' ? s.size * 1.25 : s.size;
+          ctx.fillRect(s.x, s.y, sz, sz);
+        }
       }
     }
 
-    ctx.strokeStyle = `rgb(${palette.fernRgb})`;
-    for (const f of ferns) {
-      drawFernBranch(
-        ctx,
-        f.seed,
-        f.x,
-        f.y,
-        f.a,
-        f.len,
-        0,
-        f.baseAlpha * palette.fernAlphaScale,
-        clamp01(grow * 1.7 - (1 - f.near) * 0.7)
-      );
+    // 4. 风格化纹理层
+    if (palette.style === 'fern' || palette.style === 'twig') {
+      ctx.strokeStyle = `rgb(${palette.branch})`;
+      const step = palette.style === 'twig' ? 2 : 1;
+      for (let i = 0; i < ferns.length; i += step) {
+        const f = ferns[i];
+        drawFernBranch(
+          ctx,
+          f.seed,
+          f.x,
+          f.y,
+          f.a,
+          f.len,
+          0,
+          f.baseAlpha * palette.ba,
+          clamp01(grow * 1.7 - (1 - f.near) * 0.7)
+        );
+      }
+    } else if (palette.style === 'circuit') {
+      drawCircuitTraces(ctx, seed, scale, grow, palette);
+    } else if (palette.style === 'droplets') {
+      drawDroplets(ctx, seed, span, grow, palette);
     }
 
+    // 5. 贴合圆角的高光边缘线
     ctx.globalAlpha = 1;
     const rimGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, span * 0.9);
-    rimGrad.addColorStop(0, `rgba(${palette.rimRgb},${palette.rimAlpha * grow})`);
-    rimGrad.addColorStop(1, `rgba(${palette.rimRgb},0)`);
+    rimGrad.addColorStop(0, `rgba(${palette.rim},${palette.ra * grow})`);
+    rimGrad.addColorStop(1, `rgba(${palette.rim},0)`);
     ctx.strokeStyle = rimGrad;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -370,33 +474,37 @@
     ctx.restore();
   }
 
-  function renderFrost({ ctx, width, height, grow, topRightRadius = 20, bottomLeftRadius = 20, palette }) {
+  function renderCorner({ ctx, width, height, grow, topRightRadius = 20, bottomLeftRadius = 20, themeId, isLight }) {
     ctx.clearRect(0, 0, width, height);
     if (grow < 0.01 || width <= 0 || height <= 0) return;
     const scale = Math.min(1, (width * 0.92) / FROST_MAX_SPAN);
     if (scale <= 0) return;
-    drawFrostCorner(ctx, width, 0, -1, 1, scale, 7, grow, topRightRadius, palette);
-    drawFrostCorner(ctx, 0, height, 1, -1, 0.36 * scale, 23, grow, bottomLeftRadius, palette);
+    const conf = CORNER_PALETTES[themeId] || CORNER_PALETTES.snow;
+    const palette = isLight ? conf.light : conf.dark;
+    drawCornerEffect(ctx, width, 0, -1, 1, scale, 7, grow, topRightRadius, palette);
+    drawCornerEffect(ctx, 0, height, 1, -1, 0.36 * scale, 23, grow, bottomLeftRadius, palette);
   }
 
   // ============================================================================
-  // 4. 飘雪 + 高斯核积雪堆 + 扬雪粒子引擎（Snow）
+  // 4. 顶部动态粒子引擎工厂（10 套独立物理与绘制逻辑）
   // ============================================================================
-  function createSnowEngine() {
+
+  // 4.1 原版冬雪引擎（100% 保留官方算法）
+  function createSnowTopEngine() {
+    const DARK = {
+      flakeRgb: '255,255,255', flakeAlphaScale: 1, puffRgb: '255,255,255', puffAlphaScale: 0.85,
+      driftTopRgba: 'rgba(255,255,255,0.98)', driftBottomRgba: 'rgba(206,224,246,0.95)', driftStrokeRgba: '',
+    };
+    const LIGHT = {
+      flakeRgb: '110,162,218', flakeAlphaScale: 0.85, puffRgb: '92,152,216', puffAlphaScale: 0.78,
+      driftTopRgba: 'rgba(235,245,255,0.98)', driftBottomRgba: 'rgba(168,204,240,0.92)', driftStrokeRgba: 'rgba(92,152,216,0.38)',
+    };
     const rand = createRng(5);
     const flakes = [];
     const puffs = [];
-    let canvasW = 0;
-    let canvasH = 0;
-    let ridge = { x: 0, y: 0, w: 0 };
-    let snowHeight = new Float32Array(0);
-    let cornerDrop = new Float32Array(0);
-    let pathDirty = true;
-    let cachedPath = null;
-    let cachedGrad = null;
-    let cachedGradCtx = null;
-    let cachedGradPalette = null;
-    let cachedGradY = -1;
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let snowHeight = new Float32Array(0), cornerDrop = new Float32Array(0);
+    let pathDirty = true, cachedPath = null, cachedGrad = null, cachedGradCtx = null, cachedGradPal = null, cachedGradY = -1;
 
     function resetFlake(f, fromTop) {
       f.x = rand() * canvasW;
@@ -411,70 +519,44 @@
 
     return {
       resize(w, h, r) {
-        canvasW = w;
-        canvasH = h;
-        ridge = r;
+        canvasW = w; canvasH = h; ridge = r;
         const len = Math.max(2, Math.round(ridge.w));
         if (len !== snowHeight.length) {
           snowHeight = new Float32Array(len);
-          cornerDrop = new Float32Array(len);
+          cornerDrop = buildCornerDropArray(len);
           for (let i = 0; i < len; i++) {
             const edgeFade = clamp01((Math.min(i, len - 1 - i) - 16) / 22);
-            snowHeight[i] =
-              Math.max(0.3, 1.6 + 1.1 * Math.sin(i * 0.045 + 1) + 0.7 * Math.sin(i * 0.13 + 4) + 0.4 * Math.sin(i * 0.31)) *
-              edgeFade;
-            const dEdge = Math.min(i, len - 1 - i);
-            if (dEdge >= 26) {
-              cornerDrop[i] = 0;
-            } else {
-              const dx = 26 - dEdge;
-              cornerDrop[i] = 26 - Math.sqrt(Math.max(0, 676 - dx * dx));
-            }
+            snowHeight[i] = Math.max(0.3, 1.6 + 1.1 * Math.sin(i * 0.045 + 1) + 0.7 * Math.sin(i * 0.13 + 4) + 0.4 * Math.sin(i * 0.31)) * edgeFade;
           }
         }
         pathDirty = true;
         if (flakes.length === 0 && canvasW > 0 && canvasH > 0) {
-          for (let i = 0; i < 34; i++) {
-            flakes.push(resetFlake({ x: 0, y: 0, vy: 0, r: 0, a: 0, sw: 0, ph: 0 }, false));
-          }
+          for (let i = 0; i < 34; i++) flakes.push(resetFlake({}, false));
         }
       },
-
-      puff(count, heightDecay) {
+      puff(count, decay) {
         const len = snowHeight.length;
         if (len <= 24) return;
-        for (let i = 0; i < len; i++) snowHeight[i] *= heightDecay;
+        for (let i = 0; i < len; i++) snowHeight[i] *= decay;
         pathDirty = true;
         for (let i = 0; i < count; i++) {
           const idx = 12 + Math.floor(rand() * (len - 24));
-          puffs.push({
-            x: ridge.x + idx,
-            y: ridge.y + cornerDrop[idx] - 2,
-            vx: (rand() - 0.5) * 46,
-            vy: -(8 + rand() * 30),
-            life: 0,
-            max: 0.7 + rand() * 0.6,
-            r: 0.7 + rand() * 0.9,
-          });
+          puffs.push({ x: ridge.x + idx, y: ridge.y + cornerDrop[idx] - 2, vx: (rand() - 0.5) * 46, vy: -(8 + rand() * 30), life: 0, max: 0.7 + rand() * 0.6, r: 0.7 + rand() * 0.9 });
         }
       },
-
-      hasActivePuffs() {
-        return puffs.length > 0;
-      },
-
-      stepAndDraw(ctx, timeSec, dt, palette) {
+      hasActivePuffs() { return puffs.length > 0; },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        const pal = isLight ? LIGHT : DARK;
         const len = snowHeight.length;
         ctx.clearRect(0, 0, canvasW, canvasH);
         if (canvasW <= 0 || canvasH <= 0 || len <= 32) return;
 
         if (dt > 0) {
-          ctx.fillStyle = `rgb(${palette.flakeRgb})`;
+          ctx.fillStyle = `rgb(${pal.flakeRgb})`;
           for (const f of flakes) {
             const prevY = f.y;
             f.y += f.vy * dt;
             f.x += Math.sin(timeSec * f.sw + f.ph) * 7 * dt;
-
             const idx = Math.round(f.x - ridge.x);
             if (idx > 8 && idx < len - 8) {
               const surfaceY = ridge.y + cornerDrop[idx] - snowHeight[idx];
@@ -485,10 +567,7 @@
                   if (k >= 0 && k < len) {
                     const maxH = 5.5 * clamp01((Math.min(k, len - 1 - k) - 16) / 22);
                     const nextH = Math.min(maxH, snowHeight[k] + 0.3 * f.r * Math.exp((-d * d) / 8));
-                    if (nextH > snowHeight[k]) {
-                      snowHeight[k] = nextH;
-                      grew = true;
-                    }
+                    if (nextH > snowHeight[k]) { snowHeight[k] = nextH; grew = true; }
                   }
                 }
                 if (grew) pathDirty = true;
@@ -496,93 +575,716 @@
                 continue;
               }
             }
-
             if (f.y > canvasH + 4) resetFlake(f, true);
-            const alpha =
-              f.a *
-              palette.flakeAlphaScale *
-              clamp01(f.y / 22) *
-              (f.y > ridge.y + 4 ? clamp01(1 - (f.y - (ridge.y + 4)) / 18) : 1);
+            const alpha = f.a * pal.flakeAlphaScale * clamp01(f.y / 22) * (f.y > ridge.y + 4 ? clamp01(1 - (f.y - (ridge.y + 4)) / 18) : 1);
             if (alpha > 0.01) {
               ctx.globalAlpha = clamp01(alpha);
-              ctx.beginPath();
-              ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-              ctx.fill();
+              ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
             }
           }
         }
-
         if (puffs.length > 0) {
-          ctx.fillStyle = `rgb(${palette.puffRgb})`;
+          ctx.fillStyle = `rgb(${pal.puffRgb})`;
           for (let i = puffs.length - 1; i >= 0; i--) {
             const p = puffs[i];
             p.life += dt;
-            if (p.life > p.max) {
-              puffs.splice(i, 1);
-              continue;
-            }
-            p.vy += 70 * dt;
-            p.x += p.vx * dt;
-            p.y += p.vy * dt;
-            ctx.globalAlpha = clamp01(palette.puffAlphaScale * (1 - p.life / p.max));
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-            ctx.fill();
+            if (p.life > p.max) { puffs.splice(i, 1); continue; }
+            p.vy += 70 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+            ctx.globalAlpha = clamp01(pal.puffAlphaScale * (1 - p.life / p.max));
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
           }
         }
-
         ctx.globalAlpha = 1;
         if (pathDirty || !cachedPath) {
           const path = new Path2D();
           path.moveTo(ridge.x + 16, ridge.y + cornerDrop[16] + 0.6);
-          for (let i = 16; i < len - 16; i++) {
-            path.lineTo(ridge.x + i, ridge.y + cornerDrop[i] - snowHeight[i]);
-          }
-          for (let i = len - 16 - 1; i >= 16; i--) {
-            path.lineTo(ridge.x + i, ridge.y + cornerDrop[i] + 0.6);
-          }
+          for (let i = 16; i < len - 16; i++) path.lineTo(ridge.x + i, ridge.y + cornerDrop[i] - snowHeight[i]);
+          for (let i = len - 16 - 1; i >= 16; i--) path.lineTo(ridge.x + i, ridge.y + cornerDrop[i] + 0.6);
           path.closePath();
-          cachedPath = path;
-          pathDirty = false;
+          cachedPath = path; pathDirty = false;
         }
-
-        if (!cachedGrad || cachedGradCtx !== ctx || cachedGradPalette !== palette || cachedGradY !== ridge.y) {
+        if (!cachedGrad || cachedGradCtx !== ctx || cachedGradPal !== pal || cachedGradY !== ridge.y) {
           const grad = ctx.createLinearGradient(0, ridge.y - 6, 0, ridge.y + 3);
-          grad.addColorStop(0, palette.driftTopRgba);
-          grad.addColorStop(1, palette.driftBottomRgba);
-          cachedGrad = grad;
-          cachedGradCtx = ctx;
-          cachedGradPalette = palette;
-          cachedGradY = ridge.y;
+          grad.addColorStop(0, pal.driftTopRgba); grad.addColorStop(1, pal.driftBottomRgba);
+          cachedGrad = grad; cachedGradCtx = ctx; cachedGradPal = pal; cachedGradY = ridge.y;
         }
-
         ctx.fillStyle = cachedGrad;
         ctx.fill(cachedPath);
-        if (palette.driftStrokeRgba) {
-          ctx.strokeStyle = palette.driftStrokeRgba;
-          ctx.lineWidth = 0.75;
-          ctx.stroke(cachedPath);
+        if (pal.driftStrokeRgba) { ctx.strokeStyle = pal.driftStrokeRgba; ctx.lineWidth = 0.75; ctx.stroke(cachedPath); }
+      },
+    };
+  }
+
+  // 4.2 樱花 / 落叶 / 桂花通用飘落与顶边停驻引擎
+  function createPetalLeafTopEngine(kind) {
+    const rand = createRng(kind === 'sakura' ? 19 : kind === 'autumn' ? 37 : 61);
+    const items = [];
+    const settled = [];
+    const gusts = [];
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let cornerDrop = new Float32Array(0);
+
+    const cfg = {
+      sakura: {
+        count: 20, maxSettled: 16,
+        colorsDark: ['#ffd6e6', '#ffb8d2', '#fff0f6', '#ffa3c4'],
+        colorsLight: ['#f472a4', '#ec488a', '#fb9fc0', '#e1558c'],
+        rx: [2.2, 3.6], ry: [1.1, 1.9], vy: [12, 22], vxBase: 7,
+      },
+      autumn: {
+        count: 16, maxSettled: 14,
+        colorsDark: ['#f59e0b', '#fb923c', '#facc15', '#ef4444'],
+        colorsLight: ['#d97706', '#ea580c', '#ca8a04', '#dc2626'],
+        rx: [2.8, 4.4], ry: [1.5, 2.5], vy: [14, 24], vxBase: 9,
+      },
+      osmanthus: {
+        count: 28, maxSettled: 24,
+        colorsDark: ['#fde68a', '#fcd34d', '#fef3c7', '#fbbf24'],
+        colorsLight: ['#d97706', '#eab308', '#ca8a04', '#f59e0b'],
+        rx: [1.1, 1.8], ry: [1.1, 1.8], vy: [11, 19], vxBase: 5,
+      },
+    }[kind];
+
+    function resetItem(p, fromTop) {
+      p.x = rand() * canvasW;
+      p.y = fromTop ? -6 : rand() * Math.max(1, ridge.y);
+      p.vy = cfg.vy[0] + rand() * (cfg.vy[1] - cfg.vy[0]);
+      p.vx = cfg.vxBase * (0.4 + rand() * 0.9);
+      p.rx = cfg.rx[0] + rand() * (cfg.rx[1] - cfg.rx[0]);
+      p.ry = cfg.ry[0] + rand() * (cfg.ry[1] - cfg.ry[0]);
+      p.rot = rand() * Math.PI * 2;
+      p.vrot = (rand() - 0.5) * 2.4;
+      p.flip = rand() * Math.PI * 2;
+      p.vflip = 1.4 + rand() * 2.2;
+      p.sw = 0.7 + rand() * 1.1;
+      p.ph = rand() * 6.28;
+      p.ci = Math.floor(rand() * 4);
+      p.a = 0.5 + rand() * 0.42;
+      return p;
+    }
+
+    function drawShape(ctx, x, y, rx, ry, rot, flipScale, color, alpha) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.scale(1, Math.max(0.25, Math.abs(Math.cos(flipScale))));
+      ctx.globalAlpha = clamp01(alpha);
+      ctx.fillStyle = color;
+      if (kind === 'osmanthus') {
+        // 迷你四瓣桂花
+        for (let k = 0; k < 4; k++) {
+          ctx.rotate(Math.PI / 2);
+          ctx.beginPath();
+          ctx.ellipse(rx * 0.65, 0, rx * 0.65, ry * 0.45, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    return {
+      resize(w, h, r) {
+        canvasW = w; canvasH = h; ridge = r;
+        const len = Math.max(2, Math.round(ridge.w));
+        if (len !== cornerDrop.length) {
+          cornerDrop = buildCornerDropArray(len);
+          settled.length = 0;
+          const initCount = Math.min(cfg.maxSettled, Math.max(4, Math.floor(len / 55)));
+          for (let i = 0; i < initCount; i++) {
+            const idx = 22 + Math.floor(rand() * Math.max(1, len - 44));
+            settled.push({
+              idx, rx: cfg.rx[0] + rand() * (cfg.rx[1] - cfg.rx[0]),
+              ry: cfg.ry[0] + rand() * (cfg.ry[1] - cfg.ry[0]),
+              rot: (rand() - 0.5) * 0.8, ci: Math.floor(rand() * 4), a: 0.72 + rand() * 0.25,
+            });
+          }
+        }
+        if (items.length === 0 && canvasW > 0 && canvasH > 0) {
+          for (let i = 0; i < cfg.count; i++) items.push(resetItem({}, false));
+        }
+      },
+      puff(count, decay) {
+        const blowAll = decay < 0.2;
+        const take = blowAll ? settled.length : Math.min(settled.length, Math.max(1, Math.round(count / 2)));
+        for (let i = 0; i < take; i++) {
+          const s = settled.splice(Math.floor(rand() * settled.length), 1)[0];
+          if (!s) continue;
+          const drop = cornerDrop[s.idx] || 0;
+          gusts.push({
+            x: ridge.x + s.idx, y: ridge.y + drop - 1.5,
+            vx: (blowAll ? 38 : 16) + rand() * 45 * (rand() > 0.35 ? 1 : -1),
+            vy: -(16 + rand() * 34),
+            rx: s.rx, ry: s.ry, rot: s.rot, vrot: (rand() - 0.5) * 6,
+            flip: rand() * 6, ci: s.ci, life: 0, max: 0.8 + rand() * 0.7,
+          });
+        }
+      },
+      hasActivePuffs() { return gusts.length > 0; },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        const colors = isLight ? cfg.colorsLight : cfg.colorsDark;
+        const len = cornerDrop.length;
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0 || canvasH <= 0 || len <= 32) return;
+
+        // 停驻在顶边的花瓣/叶片
+        for (const s of settled) {
+          const drop = cornerDrop[s.idx] || 0;
+          drawShape(ctx, ridge.x + s.idx, ridge.y + drop - 0.8, s.rx, s.ry, s.rot, 0.3, colors[s.ci], s.a);
+        }
+
+        // 飘落中的花瓣/叶片
+        if (dt > 0) {
+          for (const p of items) {
+            const prevY = p.y;
+            p.y += p.vy * dt;
+            p.x += (p.vx + Math.sin(timeSec * p.sw + p.ph) * 14) * dt;
+            p.rot += p.vrot * dt;
+            p.flip += p.vflip * dt;
+            if (p.x > canvasW + 8) p.x = -6;
+            if (p.x < -8) p.x = canvasW + 6;
+            const idx = Math.round(p.x - ridge.x);
+            if (idx > 18 && idx < len - 18) {
+              const sy = ridge.y + cornerDrop[idx];
+              if (prevY < sy && p.y >= sy) {
+                if (settled.length < cfg.maxSettled && rand() < 0.55) {
+                  settled.push({ idx, rx: p.rx, ry: p.ry, rot: (rand() - 0.5) * 0.7, ci: p.ci, a: 0.75 + rand() * 0.22 });
+                }
+                resetItem(p, true);
+                continue;
+              }
+            }
+            if (p.y > canvasH + 6) resetItem(p, true);
+            const alpha = p.a * clamp01(p.y / 22) * (p.y > ridge.y + 4 ? clamp01(1 - (p.y - (ridge.y + 4)) / 18) : 1);
+            if (alpha > 0.01) drawShape(ctx, p.x, p.y, p.rx, p.ry, p.rot, p.flip, colors[p.ci], alpha);
+          }
+        }
+
+        // 吹散粒子
+        for (let i = gusts.length - 1; i >= 0; i--) {
+          const g = gusts[i];
+          g.life += dt;
+          if (g.life > g.max) { gusts.splice(i, 1); continue; }
+          g.vy += 32 * dt;
+          g.x += g.vx * dt;
+          g.y += g.vy * dt;
+          g.rot += g.vrot * dt;
+          g.flip += 5 * dt;
+          drawShape(ctx, g.x, g.y, g.rx, g.ry, g.rot, g.flip, colors[g.ci], 0.9 * (1 - g.life / g.max));
         }
       },
     };
   }
 
+  // 4.3 夏夜萤火虫引擎
+  function createFireflyTopEngine() {
+    const rand = createRng(73);
+    const flies = [];
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let scatterTimer = 0;
+
+    function makeFly() {
+      return {
+        x: rand() * canvasW, y: 12 + rand() * Math.max(10, ridge.y - 16),
+        vx: (rand() - 0.5) * 18, vy: (rand() - 0.5) * 10,
+        r: 1.2 + rand() * 1.4, ph: rand() * 6.28, freq: 1.6 + rand() * 2.2,
+        warm: rand() > 0.35,
+      };
+    }
+
+    return {
+      resize(w, h, r) {
+        canvasW = w; canvasH = h; ridge = r;
+        if (flies.length === 0 && canvasW > 0) {
+          for (let i = 0; i < 18; i++) flies.push(makeFly());
+        }
+      },
+      puff(_count, decay) {
+        scatterTimer = decay < 0.2 ? 1.0 : 0.35;
+        for (const f of flies) {
+          if (decay < 0.2) {
+            f.vy -= 26 + rand() * 24;
+            f.vx += (rand() - 0.5) * 40;
+          } else {
+            f.vx += (f.x < canvasW / 2 ? -1 : 1) * (10 + rand() * 14);
+          }
+        }
+      },
+      hasActivePuffs() { return scatterTimer > 0; },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0 || canvasH <= 0) return;
+        if (scatterTimer > 0) scatterTimer = Math.max(0, scatterTimer - dt);
+
+        for (const f of flies) {
+          if (dt > 0) {
+            f.vx += (rand() - 0.5) * 24 * dt;
+            f.vy += (rand() - 0.5) * 18 * dt;
+            f.vx *= 0.98;
+            f.vy *= 0.98;
+            f.x += f.vx * dt;
+            f.y += f.vy * dt;
+            if (f.x < 10) f.vx += 14 * dt;
+            if (f.x > canvasW - 10) f.vx -= 14 * dt;
+            if (f.y < 10) f.vy += 12 * dt;
+            if (f.y > ridge.y - 4) f.vy -= 14 * dt;
+          }
+          const pulse = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(timeSec * f.freq + f.ph));
+          const boost = scatterTimer > 0 ? 1.25 : 1;
+          const rgb = isLight
+            ? (f.warm ? '202,138,4' : '22,163,74')
+            : (f.warm ? '254,240,138' : '134,239,172');
+          const glowR = f.r * 5.2;
+          const grad = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, glowR);
+          grad.addColorStop(0, `rgba(${rgb},${clamp01(0.85 * pulse * boost)})`);
+          grad.addColorStop(0.35, `rgba(${rgb},${clamp01(0.32 * pulse * boost)})`);
+          grad.addColorStop(1, `rgba(${rgb},0)`);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, glowR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      },
+    };
+  }
+
+  // 4.4 细雨与顶边涟漪水花引擎
+  function createRainTopEngine() {
+    const rand = createRng(89);
+    const drops = [];
+    const ripples = [];
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let cornerDrop = new Float32Array(0);
+
+    function resetDrop(d, fromTop) {
+      d.x = rand() * (canvasW + 40);
+      d.y = fromTop ? -12 : rand() * Math.max(1, ridge.y);
+      d.vy = 160 + rand() * 110;
+      d.vx = -22 - rand() * 14;
+      d.len = 7 + rand() * 8;
+      d.a = 0.22 + rand() * 0.32;
+      return d;
+    }
+
+    return {
+      resize(w, h, r) {
+        canvasW = w; canvasH = h; ridge = r;
+        const len = Math.max(2, Math.round(ridge.w));
+        if (len !== cornerDrop.length) cornerDrop = buildCornerDropArray(len);
+        if (drops.length === 0 && canvasW > 0) {
+          for (let i = 0; i < 32; i++) drops.push(resetDrop({}, false));
+        }
+      },
+      puff(count, decay) {
+        const len = cornerDrop.length;
+        if (len <= 32) return;
+        const n = decay < 0.2 ? 14 : Math.min(5, count);
+        for (let i = 0; i < n; i++) {
+          const idx = 20 + Math.floor(rand() * (len - 40));
+          ripples.push({ x: ridge.x + idx, y: ridge.y + cornerDrop[idx], r: 1, maxR: 5 + rand() * 5, life: 0, max: 0.35 + rand() * 0.2 });
+        }
+      },
+      hasActivePuffs() { return ripples.length > 0; },
+      stepAndDraw(ctx, _timeSec, dt, isLight) {
+        const rgb = isLight ? '59,130,206' : '186,226,255';
+        const len = cornerDrop.length;
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0 || canvasH <= 0 || len <= 32) return;
+
+        ctx.strokeStyle = `rgb(${rgb})`;
+        ctx.lineWidth = 0.85;
+        if (dt > 0) {
+          for (const d of drops) {
+            const prevY = d.y;
+            d.x += d.vx * dt;
+            d.y += d.vy * dt;
+            const idx = Math.round(d.x - ridge.x);
+            if (idx > 14 && idx < len - 14) {
+              const sy = ridge.y + cornerDrop[idx];
+              if (prevY < sy && d.y >= sy) {
+                ripples.push({ x: d.x, y: sy, r: 0.8, maxR: 3.5 + rand() * 3.5, life: 0, max: 0.28 + rand() * 0.16 });
+                resetDrop(d, true);
+                continue;
+              }
+            }
+            if (d.y > canvasH + 12 || d.x < -20) resetDrop(d, true);
+            const alpha = d.a * clamp01(d.y / 18) * (d.y > ridge.y + 4 ? clamp01(1 - (d.y - (ridge.y + 4)) / 14) : 1);
+            if (alpha > 0.01) {
+              ctx.globalAlpha = clamp01(alpha);
+              ctx.beginPath();
+              ctx.moveTo(d.x, d.y);
+              ctx.lineTo(d.x - d.vx * (d.len / d.vy), d.y - d.len);
+              ctx.stroke();
+            }
+          }
+        }
+
+        // 顶边微型半圆涟漪
+        for (let i = ripples.length - 1; i >= 0; i--) {
+          const rp = ripples[i];
+          rp.life += dt;
+          if (rp.life > rp.max) { ripples.splice(i, 1); continue; }
+          const t = rp.life / rp.max;
+          const curR = rp.r + (rp.maxR - rp.r) * t;
+          ctx.globalAlpha = clamp01(0.55 * (1 - t));
+          ctx.beginPath();
+          ctx.arc(rp.x, rp.y, curR, Math.PI, 0);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      },
+    };
+  }
+
+  // 4.5 跨年微型烟花与金箔引擎
+  function createFireworksTopEngine() {
+    const rand = createRng(107);
+    const sparks = [];
+    const glitters = [];
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let nextBurst = 0.8;
+    const COLORS_DARK = ['#fde047', '#fb7185', '#fbbf24', '#f97316', '#38bdf8'];
+    const COLORS_LIGHT = ['#d97706', '#e11d48', '#ea580c', '#ca8a04', '#0284c7'];
+
+    function spawnBurst(cx, cy, count = 16) {
+      const ci = Math.floor(rand() * 5);
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + (rand() - 0.5) * 0.25;
+        const spd = 24 + rand() * 34;
+        sparks.push({ x: cx, y: cy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 0, max: 0.55 + rand() * 0.45, ci });
+      }
+    }
+
+    function resetGlitter(g, fromTop) {
+      g.x = rand() * canvasW;
+      g.y = fromTop ? -4 : rand() * Math.max(1, ridge.y);
+      g.vy = 10 + rand() * 12;
+      g.r = 0.7 + rand() * 0.9;
+      g.ph = rand() * 6.28;
+      g.ci = Math.floor(rand() * 3);
+      return g;
+    }
+
+    return {
+      resize(w, h, r) {
+        canvasW = w; canvasH = h; ridge = r;
+        if (glitters.length === 0 && canvasW > 0) {
+          for (let i = 0; i < 18; i++) glitters.push(resetGlitter({}, false));
+        }
+      },
+      puff(_count, decay) {
+        if (canvasW <= 40) return;
+        if (decay < 0.2) {
+          spawnBurst(canvasW * 0.28, ridge.y - 42, 18);
+          spawnBurst(canvasW * 0.72, ridge.y - 48, 18);
+        } else if (rand() < 0.35) {
+          spawnBurst(36 + rand() * (canvasW - 72), ridge.y - 26 - rand() * 42, 10);
+        }
+      },
+      hasActivePuffs() { return sparks.length > 0; },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        const colors = isLight ? COLORS_LIGHT : COLORS_DARK;
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0 || canvasH <= 0) return;
+
+        if (dt > 0) {
+          nextBurst -= dt;
+          if (nextBurst <= 0) {
+            nextBurst = 2.4 + rand() * 2.6;
+            spawnBurst(40 + rand() * Math.max(10, canvasW - 80), 22 + rand() * Math.max(10, ridge.y - 42), 14);
+          }
+          for (const g of glitters) {
+            g.y += g.vy * dt;
+            g.x += Math.sin(timeSec * 1.4 + g.ph) * 6 * dt;
+            if (g.y > ridge.y + 8) resetGlitter(g, true);
+            const tw = 0.3 + 0.7 * Math.abs(Math.sin(timeSec * 3.5 + g.ph));
+            const alpha = tw * clamp01(g.y / 20) * (g.y > ridge.y ? clamp01(1 - (g.y - ridge.y) / 10) : 1);
+            ctx.globalAlpha = clamp01(alpha * 0.75);
+            ctx.fillStyle = colors[g.ci];
+            ctx.fillRect(g.x, g.y, g.r, g.r);
+          }
+          ctx.lineWidth = 1.1;
+          for (let i = sparks.length - 1; i >= 0; i--) {
+            const s = sparks[i];
+            s.life += dt;
+            if (s.life > s.max) { sparks.splice(i, 1); continue; }
+            const px = s.x, py = s.y;
+            s.vx *= 0.96; s.vy = s.vy * 0.96 + 42 * dt;
+            s.x += s.vx * dt; s.y += s.vy * dt;
+            ctx.globalAlpha = clamp01(1 - s.life / s.max);
+            ctx.strokeStyle = colors[s.ci];
+            ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(s.x, s.y); ctx.stroke();
+          }
+        }
+        ctx.globalAlpha = 1;
+      },
+    };
+  }
+
+  // 4.6 篝火余烬引擎（自顶边向上升腾）
+  function createEmberTopEngine() {
+    const rand = createRng(131);
+    const embers = [];
+    const bursts = [];
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+
+    function resetEmber(e, fromBottom) {
+      e.x = ridge.x + 18 + rand() * Math.max(10, ridge.w - 36);
+      e.y = fromBottom ? ridge.y - 1 : ridge.y - rand() * Math.max(10, ridge.y - 10);
+      e.vy = -(14 + rand() * 24);
+      e.r = 0.7 + rand() * 1.1;
+      e.sw = 1.0 + rand() * 1.6;
+      e.ph = rand() * 6.28;
+      e.life = fromBottom ? 0 : rand() * 2;
+      e.max = 1.6 + rand() * 1.8;
+      return e;
+    }
+
+    return {
+      resize(w, h, r) {
+        canvasW = w; canvasH = h; ridge = r;
+        if (embers.length === 0 && canvasW > 0) {
+          for (let i = 0; i < 28; i++) embers.push(resetEmber({}, false));
+        }
+      },
+      puff(count, decay) {
+        const n = decay < 0.2 ? 18 : Math.min(4, count);
+        for (let i = 0; i < n; i++) {
+          bursts.push({
+            x: ridge.x + 22 + rand() * Math.max(10, ridge.w - 44),
+            y: ridge.y - 1,
+            vx: (rand() - 0.5) * 32,
+            vy: -(28 + rand() * 44),
+            r: 0.9 + rand() * 1.2,
+            life: 0, max: 0.7 + rand() * 0.7,
+          });
+        }
+      },
+      hasActivePuffs() { return bursts.length > 0; },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0 || canvasH <= 0) return;
+
+        // 顶边微弱余温光带
+        const glow = ctx.createLinearGradient(0, ridge.y - 12, 0, ridge.y + 2);
+        glow.addColorStop(0, 'rgba(255,110,40,0)');
+        glow.addColorStop(1, isLight ? 'rgba(220,76,20,0.16)' : 'rgba(255,120,48,0.22)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(ridge.x + 18, ridge.y - 12, Math.max(0, ridge.w - 36), 14);
+
+        const drawDot = (x, y, r, ratio) => {
+          const color = isLight
+            ? (ratio < 0.4 ? '234,88,12' : '185,28,28')
+            : (ratio < 0.4 ? '254,215,102' : '251,113,56');
+          ctx.globalAlpha = clamp01((1 - ratio) * 0.9);
+          ctx.fillStyle = `rgb(${color})`;
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        };
+
+        if (dt > 0) {
+          for (const e of embers) {
+            e.life += dt;
+            e.y += e.vy * dt;
+            e.x += Math.sin(timeSec * e.sw + e.ph) * 11 * dt;
+            if (e.life > e.max || e.y < 2) resetEmber(e, true);
+            drawDot(e.x, e.y, e.r, e.life / e.max);
+          }
+          for (let i = bursts.length - 1; i >= 0; i--) {
+            const b = bursts[i];
+            b.life += dt;
+            if (b.life > b.max) { bursts.splice(i, 1); continue; }
+            b.x += b.vx * dt; b.y += b.vy * dt; b.vy *= 0.97;
+            drawDot(b.x, b.y, b.r, b.life / b.max);
+          }
+        }
+        ctx.globalAlpha = 1;
+      },
+    };
+  }
+
+  // 4.7 极光流带引擎
+  function createAuroraTopEngine() {
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let sweepProgress = -1;
+    let speedBoost = 0;
+
+    return {
+      resize(w, h, r) { canvasW = w; canvasH = h; ridge = r; },
+      puff(_count, decay) {
+        if (decay < 0.2) sweepProgress = 0;
+        else speedBoost = Math.min(1.5, speedBoost + 0.4);
+      },
+      hasActivePuffs() { return sweepProgress >= 0 || speedBoost > 0.01; },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0 || ridge.w <= 40) return;
+        if (speedBoost > 0) speedBoost = Math.max(0, speedBoost - dt * 1.4);
+        if (sweepProgress >= 0) {
+          sweepProgress += dt * 1.6;
+          if (sweepProgress > 1.2) sweepProgress = -1;
+        }
+
+        const t = timeSec * (0.85 + speedBoost * 0.6);
+        const layers = isLight
+          ? [
+              { rgb: '20,184,166', amp: 7, freq: 0.014, phase: 0, h: 30, a: 0.24 },
+              { rgb: '99,102,241', amp: 9, freq: 0.011, phase: 2.1, h: 36, a: 0.2 },
+            ]
+          : [
+              { rgb: '52,211,153', amp: 8, freq: 0.014, phase: 0, h: 34, a: 0.34 },
+              { rgb: '129,140,248', amp: 10, freq: 0.011, phase: 2.2, h: 40, a: 0.28 },
+              { rgb: '56,189,248', amp: 6, freq: 0.018, phase: 4.1, h: 24, a: 0.22 },
+            ];
+
+        const x0 = ridge.x + 18;
+        const x1 = ridge.x + ridge.w - 18;
+        for (const ly of layers) {
+          const grad = ctx.createLinearGradient(0, ridge.y - ly.h - 10, 0, ridge.y + 2);
+          grad.addColorStop(0, `rgba(${ly.rgb},0)`);
+          grad.addColorStop(0.55, `rgba(${ly.rgb},${ly.a})`);
+          grad.addColorStop(1, `rgba(${ly.rgb},0)`);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(x0, ridge.y + 1);
+          for (let x = x0; x <= x1; x += 6) {
+            const edge = clamp01(Math.min(x - x0, x1 - x) / 36);
+            const wave = Math.sin(x * ly.freq + t + ly.phase) * ly.amp + Math.cos(x * ly.freq * 0.6 - t * 0.7) * (ly.amp * 0.5);
+            ctx.lineTo(x, ridge.y - (ly.h * 0.65 + wave) * edge);
+          }
+          ctx.lineTo(x1, ridge.y + 1);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // 发送消息时的极光流光扫过
+        if (sweepProgress >= 0) {
+          const sx = x0 + (x1 - x0) * sweepProgress;
+          const sg = ctx.createRadialGradient(sx, ridge.y - 2, 0, sx, ridge.y - 2, 54);
+          sg.addColorStop(0, isLight ? 'rgba(14,165,233,0.75)' : 'rgba(167,243,208,0.85)');
+          sg.addColorStop(1, 'rgba(167,243,208,0)');
+          ctx.fillStyle = sg;
+          ctx.fillRect(x0, ridge.y - 28, x1 - x0, 30);
+        }
+      },
+    };
+  }
+
+  // 4.8 电路脉冲引擎
+  function createCircuitTopEngine() {
+    const rand = createRng(157);
+    const pulses = [];
+    const bits = [];
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+
+    function resetBit(b, fromTop) {
+      b.x = ridge.x + 20 + rand() * Math.max(10, ridge.w - 40);
+      b.y = fromTop ? 4 : rand() * Math.max(10, ridge.y - 8);
+      b.vy = 18 + rand() * 22;
+      b.a = 0.2 + rand() * 0.4;
+      return b;
+    }
+
+    return {
+      resize(w, h, r) {
+        canvasW = w; canvasH = h; ridge = r;
+        if (pulses.length === 0 && ridge.w > 40) {
+          pulses.push({ x: ridge.x + 24, vx: 65, tail: 28 }, { x: ridge.x + ridge.w - 24, vx: -52, tail: 24 });
+        }
+        if (bits.length === 0 && canvasW > 0) {
+          for (let i = 0; i < 16; i++) bits.push(resetBit({}, false));
+        }
+      },
+      puff(_count, decay) {
+        if (ridge.w <= 40) return;
+        const cx = ridge.x + ridge.w / 2;
+        if (decay < 0.2) {
+          pulses.push({ x: cx, vx: 190, tail: 46, once: true }, { x: cx, vx: -190, tail: 46, once: true });
+        } else {
+          pulses.push({ x: ridge.x + 20 + rand() * (ridge.w - 40), vx: (rand() > 0.5 ? 1 : -1) * 120, tail: 26, once: true });
+        }
+      },
+      hasActivePuffs() { return pulses.some((p) => p.once); },
+      stepAndDraw(ctx, _timeSec, dt, isLight) {
+        const rgb = isLight ? '14,116,204' : '56,214,255';
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0 || ridge.w <= 40) return;
+
+        const x0 = ridge.x + 18;
+        const x1 = ridge.x + ridge.w - 18;
+
+        // 顶边极细电路基准线
+        ctx.strokeStyle = `rgba(${rgb},${isLight ? 0.22 : 0.26})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x0, ridge.y); ctx.lineTo(x1, ridge.y); ctx.stroke();
+
+        // 微弱像素点雨
+        ctx.fillStyle = `rgb(${rgb})`;
+        if (dt > 0) {
+          for (const b of bits) {
+            b.y += b.vy * dt;
+            if (b.y > ridge.y - 2) resetBit(b, true);
+            ctx.globalAlpha = clamp01(b.a * clamp01(b.y / 20) * clamp01((ridge.y - b.y) / 14));
+            ctx.fillRect(Math.round(b.x), Math.round(b.y), 1.5, 3.2);
+          }
+        }
+
+        // 沿顶边巡航的脉冲光点
+        for (let i = pulses.length - 1; i >= 0; i--) {
+          const p = pulses[i];
+          if (dt > 0) p.x += p.vx * dt;
+          if (p.x > x1 || p.x < x0) {
+            if (p.once) { pulses.splice(i, 1); continue; }
+            p.vx = -p.vx;
+            p.x = Math.max(x0, Math.min(x1, p.x));
+          }
+          const tx = p.x - Math.sign(p.vx) * p.tail;
+          const grad = ctx.createLinearGradient(p.x, ridge.y, tx, ridge.y);
+          grad.addColorStop(0, `rgba(${rgb},0.95)`);
+          grad.addColorStop(1, `rgba(${rgb},0)`);
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(p.x, ridge.y); ctx.lineTo(tx, ridge.y); ctx.stroke();
+          ctx.fillStyle = isLight ? '#0284c7' : '#e0f2fe';
+          ctx.beginPath(); ctx.arc(p.x, ridge.y, 1.8, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      },
+    };
+  }
+
+  function createTopEngine(themeId) {
+    switch (themeId) {
+      case 'sakura': return createPetalLeafTopEngine('sakura');
+      case 'autumn': return createPetalLeafTopEngine('autumn');
+      case 'osmanthus': return createPetalLeafTopEngine('osmanthus');
+      case 'firefly': return createFireflyTopEngine();
+      case 'rain': return createRainTopEngine();
+      case 'fireworks': return createFireworksTopEngine();
+      case 'ember': return createEmberTopEngine();
+      case 'aurora': return createAuroraTopEngine();
+      case 'circuit': return createCircuitTopEngine();
+      case 'snow':
+      default: return createSnowTopEngine();
+    }
+  }
+
   // ============================================================================
-  // 5. 挂载控制器（同时管理冰霜 + 飘雪 + 输入字数监听 + 自动防裁切定位）
+  // 5. 挂载控制器（支持主题热切换、防裁切追踪、输入联动）
   // ============================================================================
-  const activeMounts = new Map(); // hostEl -> controller
+  const activeMounts = new Map();
 
   function readInputLength(inputEl) {
     if (!inputEl) return 0;
-    if ('value' in inputEl && typeof inputEl.value === 'string') {
-      return inputEl.value.trim().length;
-    }
+    if ('value' in inputEl && typeof inputEl.value === 'string') return inputEl.value.trim().length;
     return (inputEl.innerText || inputEl.textContent || '').trim().length;
   }
 
   function mountHolidayEffect(hostEl, inputEl) {
-    if (!hostEl || activeMounts.has(hostEl)) return;
-    if (!hostEl.isConnected) return;
+    if (!hostEl || activeMounts.has(hostEl) || !hostEl.isConnected) return;
 
     const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const hostCs = window.getComputedStyle(hostEl);
@@ -594,7 +1296,6 @@
 
     const listeners = new Set();
     let lastTextLen = readInputLength(inputEl);
-
     function emitTextLength() {
       const nextLen = readInputLength(inputEl);
       if (nextLen !== lastTextLen) {
@@ -621,243 +1322,181 @@
       }
     }
 
-    // --- A. 边缘冰霜层 ---
-    let frostWrap = null;
-    let frostCanvas = null;
-    let frostCtx = null;
-    let frostW = 0;
-    let frostH = 0;
-    let frostTr = 20;
-    let frostBl = 20;
-    let targetGrow = calcFrostGrow(lastTextLen);
+    let currentThemeId = globalCfg.theme;
+    let destroyed = false;
+
+    // --- 角落层 ---
+    let cornerWrap = null, cornerCanvas = null, cornerCtx = null;
+    let cornerW = 0, cornerH = 0, cornerTr = 20, cornerBl = 20;
+    let targetGrow = calcCornerGrow(lastTextLen);
     let curGrow = reducedMotion ? 1 : 0;
-    let frostRaf = 0;
-    let frostPrevTs = 0;
+    let cornerRaf = 0, cornerPrevTs = 0;
 
-    function getFrostPalette() {
-      return detectIsLight(hostEl) ? FROST_PALETTE_LIGHT : FROST_PALETTE_DARK;
-    }
-
-    function drawFrostNow() {
-      if (!globalCfg.enableFrost || !frostCtx || frostW <= 0 || frostH <= 0) return;
-      renderFrost({
-        ctx: frostCtx,
-        width: frostW,
-        height: frostH,
+    function drawCornerNow() {
+      if (!globalCfg.enableCorner || !cornerCtx || cornerW <= 0 || cornerH <= 0) return;
+      renderCorner({
+        ctx: cornerCtx, width: cornerW, height: cornerH,
         grow: reducedMotion ? 1 : curGrow,
-        topRightRadius: frostTr,
-        bottomLeftRadius: frostBl,
-        palette: getFrostPalette(),
+        topRightRadius: cornerTr, bottomLeftRadius: cornerBl,
+        themeId: currentThemeId, isLight: detectIsLight(hostEl),
       });
     }
 
-    function stopFrostAnim() {
-      if (frostRaf) {
-        cancelAnimationFrame(frostRaf);
-        frostRaf = 0;
-      }
-      frostPrevTs = 0;
+    function stopCornerAnim() {
+      if (cornerRaf) { cancelAnimationFrame(cornerRaf); cornerRaf = 0; }
+      cornerPrevTs = 0;
     }
 
-    function stepFrost(ts) {
-      frostRaf = 0;
-      if (destroyed || document.hidden || !globalCfg.enableFrost) {
-        frostPrevTs = 0;
-        return;
-      }
-      const dt = frostPrevTs > 0 ? Math.min(0.05, (ts - frostPrevTs) / 1000) : 0.016;
-      frostPrevTs = ts;
+    function stepCorner(ts) {
+      cornerRaf = 0;
+      if (destroyed || document.hidden || !globalCfg.enableCorner) { cornerPrevTs = 0; return; }
+      const dt = cornerPrevTs > 0 ? Math.min(0.05, (ts - cornerPrevTs) / 1000) : 0.016;
+      cornerPrevTs = ts;
       const diff = targetGrow - curGrow;
       if (Math.abs(diff) > 0.003) {
         curGrow += diff * Math.min(1, dt * (diff > 0 ? 1.1 : 3.4));
-        drawFrostNow();
-        frostRaf = requestAnimationFrame(stepFrost);
+        drawCornerNow();
+        cornerRaf = requestAnimationFrame(stepCorner);
       } else {
-        if (curGrow !== targetGrow) {
-          curGrow = targetGrow;
-          drawFrostNow();
-        }
-        frostPrevTs = 0;
+        if (curGrow !== targetGrow) { curGrow = targetGrow; drawCornerNow(); }
+        cornerPrevTs = 0;
       }
     }
 
-    function startFrostAnim() {
-      if (destroyed || reducedMotion || document.hidden || !globalCfg.enableFrost) return;
-      if (!frostRaf && Math.abs(targetGrow - curGrow) > 0.003) {
-        frostPrevTs = 0;
-        frostRaf = requestAnimationFrame(stepFrost);
+    function startCornerAnim() {
+      if (destroyed || reducedMotion || document.hidden || !globalCfg.enableCorner) return;
+      if (!cornerRaf && Math.abs(targetGrow - curGrow) > 0.003) {
+        cornerPrevTs = 0;
+        cornerRaf = requestAnimationFrame(stepCorner);
       }
     }
 
-    function ensureFrostDom() {
-      if (!globalCfg.enableFrost) {
-        if (frostWrap) frostWrap.style.display = 'none';
-        stopFrostAnim();
+    function ensureCornerDom() {
+      if (!globalCfg.enableCorner) {
+        if (cornerWrap) cornerWrap.style.display = 'none';
+        stopCornerAnim();
         return;
       }
-      if (!frostWrap) {
-        frostWrap = document.createElement('div');
-        frostWrap.setAttribute('data-ag-holiday-frost', '1');
-        frostWrap.setAttribute('aria-hidden', 'true');
-        frostWrap.style.cssText =
-          'pointer-events:none;position:absolute;inset:0;overflow:hidden;border-radius:inherit;z-index:1;';
-        frostCanvas = document.createElement('canvas');
-        frostCanvas.style.cssText = 'position:absolute;left:0;top:0;display:block;pointer-events:none;';
-        frostWrap.appendChild(frostCanvas);
-        hostEl.appendChild(frostWrap);
+      if (!cornerWrap) {
+        cornerWrap = document.createElement('div');
+        cornerWrap.setAttribute('data-ag-holiday-corner', '1');
+        cornerWrap.setAttribute('aria-hidden', 'true');
+        cornerWrap.style.cssText = 'pointer-events:none;position:absolute;inset:0;overflow:hidden;border-radius:inherit;z-index:1;';
+        cornerCanvas = document.createElement('canvas');
+        cornerCanvas.style.cssText = 'position:absolute;left:0;top:0;display:block;pointer-events:none;';
+        cornerWrap.appendChild(cornerCanvas);
+        hostEl.appendChild(cornerWrap);
       }
-      frostWrap.style.display = 'block';
-      const w = hostEl.clientWidth;
-      const h = hostEl.clientHeight;
+      cornerWrap.style.display = 'block';
+      const w = hostEl.clientWidth, h = hostEl.clientHeight;
       if (w > 0 && h > 0) {
         const cs = window.getComputedStyle(hostEl);
-        frostTr = parseRadius(cs, 'borderTopRightRadius');
-        frostBl = parseRadius(cs, 'borderBottomLeftRadius');
-        frostW = w;
-        frostH = h;
-        frostCtx = setupCanvas(frostCanvas, w, h);
-        drawFrostNow();
-        startFrostAnim();
+        cornerTr = parseRadius(cs, 'borderTopRightRadius');
+        cornerBl = parseRadius(cs, 'borderBottomLeftRadius');
+        cornerW = w; cornerH = h;
+        cornerCtx = setupCanvas(cornerCanvas, w, h);
+        drawCornerNow();
+        startCornerAnim();
       }
     }
 
-    // --- B. 顶部飘雪与积雪层 ---
-    // 若宿主设置了 overflow: hidden / clip，则自动使用 fixed 悬浮追踪模式，绝不裁切上方飘雪
-    const needsFixedSnow =
-      hostCs.overflow === 'hidden' ||
-      hostCs.overflowY === 'hidden' ||
-      hostCs.overflow === 'clip' ||
-      hostCs.overflowY === 'clip';
+    // --- 顶部动态层 ---
+    const needsFixedTop = hostCs.overflow === 'hidden' || hostCs.overflowY === 'hidden' || hostCs.overflow === 'clip' || hostCs.overflowY === 'clip';
+    let topEngine = createTopEngine(currentThemeId);
+    let topWrap = null, topCanvas = null, topCtx = null;
+    let topRaf = 0, topPrevTs = 0, topLastDraw = 0, topLastW = 0;
+    let isIntersecting = true, lastPuffTs = 0, prevTopTextLen = lastTextLen;
 
-    const snowEngine = createSnowEngine();
-    let snowWrap = null;
-    let snowCanvas = null;
-    let snowCtx = null;
-    let snowRaf = 0;
-    let snowPrevTs = 0;
-    let snowLastDraw = 0;
-    let snowLastW = 0;
-    let isIntersecting = true;
-    let lastPuffTs = 0;
-    let prevSnowTextLen = lastTextLen;
-    let destroyed = false;
-
-    function getSnowPalette() {
-      return detectIsLight(hostEl) ? SNOW_PALETTE_LIGHT : SNOW_PALETTE_DARK;
-    }
-
-    function syncFixedSnowRect() {
-      if (!needsFixedSnow || !snowWrap) return;
+    function syncFixedTopRect() {
+      if (!needsFixedTop || !topWrap) return;
       const rect = hostEl.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) {
-        snowWrap.style.display = 'none';
+      if (rect.width <= 0 || rect.height <= 0) { topWrap.style.display = 'none'; return; }
+      topWrap.style.display = globalCfg.enableTop ? 'block' : 'none';
+      topWrap.style.left = `${Math.round(rect.left)}px`;
+      topWrap.style.top = `${Math.round(rect.top)}px`;
+      topWrap.style.width = `${Math.round(rect.width)}px`;
+      topWrap.style.height = `${Math.round(rect.height)}px`;
+    }
+
+    function stopTopAnim() {
+      if (topRaf) { cancelAnimationFrame(topRaf); topRaf = 0; }
+      topLastDraw = topPrevTs = 0;
+    }
+
+    function stepTop(ts) {
+      topRaf = 0;
+      if (destroyed || document.hidden || !isIntersecting || !globalCfg.enableTop) { topLastDraw = topPrevTs = 0; return; }
+      if (needsFixedTop) syncFixedTopRect();
+      const fastTheme = currentThemeId === 'rain' || currentThemeId === 'circuit' || currentThemeId === 'fireworks';
+      if (fastTheme || topEngine.hasActivePuffs() || topLastDraw === 0 || ts - topLastDraw >= 33) {
+        const dt = topPrevTs > 0 ? Math.min(0.05, (ts - topPrevTs) / 1000) : 0.016;
+        topLastDraw = topPrevTs = ts;
+        if (topCtx) topEngine.stepAndDraw(topCtx, ts / 1000, dt, detectIsLight(hostEl));
+      }
+      topRaf = requestAnimationFrame(stepTop);
+    }
+
+    function startTopAnim() {
+      if (destroyed || reducedMotion || document.hidden || !isIntersecting || !globalCfg.enableTop) return;
+      if (!topRaf) { topLastDraw = topPrevTs = 0; topRaf = requestAnimationFrame(stepTop); }
+    }
+
+    function ensureTopDom(forceResize = false) {
+      if (!globalCfg.enableTop) {
+        if (topWrap) topWrap.style.display = 'none';
+        stopTopAnim();
         return;
       }
-      snowWrap.style.display = globalCfg.enableSnow ? 'block' : 'none';
-      snowWrap.style.left = `${Math.round(rect.left)}px`;
-      snowWrap.style.top = `${Math.round(rect.top)}px`;
-      snowWrap.style.width = `${Math.round(rect.width)}px`;
-      snowWrap.style.height = `${Math.round(rect.height)}px`;
-    }
-
-    function stopSnowAnim() {
-      if (snowRaf) {
-        cancelAnimationFrame(snowRaf);
-        snowRaf = 0;
-      }
-      snowLastDraw = snowPrevTs = 0;
-    }
-
-    function stepSnow(ts) {
-      snowRaf = 0;
-      if (destroyed || document.hidden || !isIntersecting || !globalCfg.enableSnow) {
-        snowLastDraw = snowPrevTs = 0;
-        return;
-      }
-      if (needsFixedSnow) syncFixedSnowRect();
-      if (!(!snowEngine.hasActivePuffs() && snowLastDraw > 0 && ts - snowLastDraw < 33)) {
-        const dt = snowPrevTs > 0 ? Math.min(0.05, (ts - snowPrevTs) / 1000) : 0.016;
-        snowLastDraw = snowPrevTs = ts;
-        if (snowCtx) snowEngine.stepAndDraw(snowCtx, ts / 1000, dt, getSnowPalette());
-      }
-      snowRaf = requestAnimationFrame(stepSnow);
-    }
-
-    function startSnowAnim() {
-      if (destroyed || reducedMotion || document.hidden || !isIntersecting || !globalCfg.enableSnow) return;
-      if (!snowRaf) {
-        snowLastDraw = snowPrevTs = 0;
-        snowRaf = requestAnimationFrame(stepSnow);
-      }
-    }
-
-    function ensureSnowDom() {
-      if (!globalCfg.enableSnow) {
-        if (snowWrap) snowWrap.style.display = 'none';
-        stopSnowAnim();
-        return;
-      }
-      if (!snowWrap) {
-        snowWrap = document.createElement('div');
-        snowWrap.setAttribute('data-ag-holiday-snow', '1');
-        snowWrap.setAttribute('aria-hidden', 'true');
-        snowCanvas = document.createElement('canvas');
-        snowCanvas.setAttribute('aria-hidden', 'true');
-        snowCanvas.style.cssText = 'position:absolute;left:-16px;top:-101px;display:block;pointer-events:none;';
-        snowWrap.appendChild(snowCanvas);
-        if (needsFixedSnow) {
-          snowWrap.style.cssText =
-            'pointer-events:none;position:fixed;z-index:2147483000;overflow:visible;';
-          document.body.appendChild(snowWrap);
+      if (!topWrap) {
+        topWrap = document.createElement('div');
+        topWrap.setAttribute('data-ag-holiday-top', '1');
+        topWrap.setAttribute('aria-hidden', 'true');
+        topCanvas = document.createElement('canvas');
+        topCanvas.setAttribute('aria-hidden', 'true');
+        topCanvas.style.cssText = 'position:absolute;left:-16px;top:-101px;display:block;pointer-events:none;';
+        topWrap.appendChild(topCanvas);
+        if (needsFixedTop) {
+          topWrap.style.cssText = 'pointer-events:none;position:fixed;z-index:2147483000;overflow:visible;';
+          document.body.appendChild(topWrap);
         } else {
-          snowWrap.style.cssText =
-            'pointer-events:none;position:absolute;inset:0;z-index:20;overflow:visible;contain:layout;';
-          hostEl.appendChild(snowWrap);
+          topWrap.style.cssText = 'pointer-events:none;position:absolute;inset:0;z-index:20;overflow:visible;contain:layout;';
+          hostEl.appendChild(topWrap);
         }
       }
-      snowWrap.style.display = 'block';
-      if (needsFixedSnow) syncFixedSnowRect();
+      topWrap.style.display = 'block';
+      if (needsFixedTop) syncFixedTopRect();
       const w = hostEl.clientWidth;
-      if (w > 0 && w !== snowLastW) {
-        snowLastW = w;
+      if (w > 0 && (w !== topLastW || forceResize)) {
+        topLastW = w;
         const cw = w + 32;
-        snowCtx = setupCanvas(snowCanvas, cw, 124);
-        snowEngine.resize(cw, 124, { x: 11, y: 96, w: w + 10 });
-        if (reducedMotion && snowCtx) snowEngine.stepAndDraw(snowCtx, 0, 0, getSnowPalette());
-        else startSnowAnim();
+        topCtx = setupCanvas(topCanvas, cw, 124);
+        topEngine.resize(cw, 124, { x: 11, y: 96, w: w + 10 });
+        if (reducedMotion && topCtx) topEngine.stepAndDraw(topCtx, 0, 0, detectIsLight(hostEl));
+        else startTopAnim();
       } else if (w > 0) {
-        startSnowAnim();
+        startTopAnim();
       }
     }
 
-    // 订阅打字字数变化：驱动融霜与扬雪
     listeners.add((len) => {
-      const nextGrow = calcFrostGrow(len);
+      const nextGrow = calcCornerGrow(len);
       if (nextGrow !== targetGrow) {
         targetGrow = nextGrow;
-        if (reducedMotion && frostCanvas) {
-          frostCanvas.style.opacity = targetGrow.toFixed(3);
-        } else {
-          startFrostAnim();
-        }
+        if (reducedMotion && cornerCanvas) cornerCanvas.style.opacity = targetGrow.toFixed(3);
+        else startCornerAnim();
       }
-
-      if (!reducedMotion && !document.hidden && isIntersecting && globalCfg.enableSnow) {
+      if (!reducedMotion && !document.hidden && isIntersecting && globalCfg.enableTop) {
         const now = performance.now();
-        if (len === 0 && prevSnowTextLen >= 2) {
-          snowEngine.puff(22, 0.04);
-        } else if (len > 0 && now - lastPuffTs > 90) {
-          lastPuffTs = now;
-          snowEngine.puff(5, 0.74);
-        }
+        if (len === 0 && prevTopTextLen >= 2) topEngine.puff(22, 0.04);
+        else if (len > 0 && now - lastPuffTs > 90) { lastPuffTs = now; topEngine.puff(5, 0.74); }
       }
-      prevSnowTextLen = len;
+      prevTopTextLen = len;
     });
 
     const resizeObserver = new ResizeObserver(() => {
       if (destroyed) return;
-      ensureFrostDom();
-      ensureSnowDom();
+      ensureCornerDom();
+      ensureTopDom(false);
     });
     resizeObserver.observe(hostEl);
 
@@ -865,105 +1504,97 @@
       (entries) => {
         const last = entries[entries.length - 1];
         isIntersecting = last ? last.isIntersecting : false;
-        if (isIntersecting) startSnowAnim();
-        else stopSnowAnim();
+        if (isIntersecting) startTopAnim();
+        else stopTopAnim();
       },
       { rootMargin: '120px' }
     );
     intersectionObserver.observe(hostEl);
 
     const onVisibility = () => {
-      if (document.hidden) {
-        stopFrostAnim();
-        stopSnowAnim();
-      } else {
-        startFrostAnim();
-        startSnowAnim();
-      }
+      if (document.hidden) { stopCornerAnim(); stopTopAnim(); }
+      else { startCornerAnim(); startTopAnim(); }
     };
     document.addEventListener('visibilitychange', onVisibility);
 
-    const onScrollOrResize = () => {
-      if (needsFixedSnow) syncFixedSnowRect();
-    };
-    if (needsFixedSnow) {
+    const onScrollOrResize = () => { if (needsFixedTop) syncFixedTopRect(); };
+    if (needsFixedTop) {
       window.addEventListener('scroll', onScrollOrResize, true);
       window.addEventListener('resize', onScrollOrResize, true);
     }
 
-    ensureFrostDom();
-    ensureSnowDom();
+    ensureCornerDom();
+    ensureTopDom(true);
 
-    const controller = {
+    activeMounts.set(hostEl, {
       refresh() {
-        ensureFrostDom();
-        ensureSnowDom();
-        drawFrostNow();
+        const themeChanged = currentThemeId !== globalCfg.theme;
+        if (themeChanged) {
+          currentThemeId = globalCfg.theme;
+          topEngine = createTopEngine(currentThemeId);
+          curGrow = reducedMotion ? 1 : Math.min(curGrow, 0.25);
+        }
+        ensureCornerDom();
+        ensureTopDom(themeChanged);
+        drawCornerNow();
+        startCornerAnim();
       },
       destroy() {
         if (destroyed) return;
         destroyed = true;
-        stopFrostAnim();
-        stopSnowAnim();
+        stopCornerAnim();
+        stopTopAnim();
         resizeObserver.disconnect();
         intersectionObserver.disconnect();
         document.removeEventListener('visibilitychange', onVisibility);
-        if (needsFixedSnow) {
+        if (needsFixedTop) {
           window.removeEventListener('scroll', onScrollOrResize, true);
           window.removeEventListener('resize', onScrollOrResize, true);
         }
         for (const fn of inputCleanup) fn();
-        frostWrap?.remove();
-        snowWrap?.remove();
+        cornerWrap?.remove();
+        topWrap?.remove();
         if (restorePosition) {
           hostEl.style.position = hostEl.dataset.agHolidayOrigPos || '';
           delete hostEl.dataset.agHolidayOrigPos;
         }
         activeMounts.delete(hostEl);
       },
-    };
-
-    activeMounts.set(hostEl, controller);
+    });
   }
 
   // ============================================================================
-  // 6. 主流站点精准适配 + 通用网页智能识别
+  // 6. 站点智能识别与挂载
   // ============================================================================
   const SITE_RULES = [
-    // Antigravity 本地 Web（如果未来官方取消节日效果，也可通过此脚本复原）
     {
       match: /127\.0\.0\.1|localhost/,
       host: '#antigravity\\.agentSidePanelInputBox',
       input: '#antigravity\\.agentSidePanelInputBox [contenteditable="true"], #antigravity\\.agentSidePanelInputBox textarea',
     },
-    // ChatGPT
     {
       match: /(^|\.)chatgpt\.com$|(^|\.)chat\.openai\.com$/,
       host: 'form[data-type="composer"] [class*="rounded"], form .bg-token-bg-primary, form .rounded-3xl, form .rounded-\\[26px\\]',
       input: '#prompt-textarea, textarea, [contenteditable="true"]',
     },
-    // Claude
     {
       match: /(^|\.)claude\.ai$/,
-      host: 'fieldset > div, [data-testid="chat-input-ssr"] , .ProseMirror',
+      host: 'fieldset > div, [data-testid="chat-input-ssr"], .ProseMirror',
       input: '.ProseMirror, [contenteditable="true"], textarea',
       climbToCard: true,
     },
-    // Google Gemini
     {
       match: /(^|\.)gemini\.google\.com$/,
       host: '.input-area-container, .text-input-field, rich-textarea',
       input: 'rich-textarea [contenteditable="true"], .ql-editor, textarea',
       climbToCard: true,
     },
-    // DeepSeek
     {
       match: /(^|\.)deepseek\.com$/,
       host: '#chat-input',
       input: '#chat-input, textarea',
       climbToCard: true,
     },
-    // Kimi / 通义千问 / 豆包 / Perplexity / Grok / Poe
     {
       match: /(kimi|moonshot|qianwen|tongyi|doubao|perplexity|grok|poe)\./,
       host: 'textarea, [contenteditable="true"]',
@@ -980,7 +1611,6 @@
     return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0;
   }
 
-  // 从输入框向上查找最像“输入卡片容器”的祖先元素
   function findCardContainer(inputEl) {
     let best = inputEl.parentElement;
     let cur = inputEl.parentElement;
@@ -992,9 +1622,7 @@
       const radius = parseFloat(cs.borderTopLeftRadius) || 0;
       const hasBorder = parseFloat(cs.borderTopWidth) > 0 || cs.boxShadow !== 'none';
       const hasBg = cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent';
-      if (rect.width >= 240 && rect.height >= 42 && (radius >= 8 || (hasBorder && hasBg))) {
-        best = cur;
-      }
+      if (rect.width >= 240 && rect.height >= 42 && (radius >= 8 || (hasBorder && hasBg))) best = cur;
       cur = cur.parentElement;
       depth++;
     }
@@ -1002,16 +1630,12 @@
   }
 
   function scanAndMount() {
-    // 清理已从 DOM 移除的实例
     for (const [el, ctrl] of activeMounts.entries()) {
       if (!el.isConnected) ctrl.destroy();
     }
     if (!isSiteEnabled()) return;
+    if (globalCfg.theme === 'snow' && document.querySelector('[data-testid="holiday-snow-overlay"]')) return;
 
-    // 1. 若当前站点已自带官方节日效果（Antigravity 2026年12月内），避免重复叠加
-    if (document.querySelector('[data-testid="holiday-snow-overlay"]')) return;
-
-    // 2. 优先使用用户手动点选的自定义选择器
     if (siteCfg.customSelector) {
       try {
         const customEl = document.querySelector(siteCfg.customSelector);
@@ -1025,7 +1649,6 @@
       } catch (_e) {}
     }
 
-    // 3. 站点精准规则
     for (const rule of SITE_RULES) {
       if (!rule.match.test(HOST)) continue;
       const candidate = document.querySelector(rule.host);
@@ -1039,27 +1662,19 @@
       }
     }
 
-    // 4. 通用网页智能回退：寻找页面中最主要的输入框卡片
     const inputs = [...document.querySelectorAll('textarea, [contenteditable="true"][role="textbox"], [contenteditable="true"]')];
-    let bestInput = null;
-    let bestScore = -1;
+    let bestInput = null, bestScore = -1;
     for (const el of inputs) {
       if (!isVisibleLarge(el, 240, 30)) continue;
       if (el.closest('pre, code, .monaco-editor, .CodeMirror, .cm-editor')) continue;
       const rect = el.getBoundingClientRect();
       if (rect.height > 320) continue;
       const score = rect.width + (rect.top > window.innerHeight * 0.4 ? 300 : 0);
-      if (score > bestScore) {
-        bestScore = score;
-        bestInput = el;
-      }
+      if (score > bestScore) { bestScore = score; bestInput = el; }
     }
-
     if (bestInput) {
       const card = findCardContainer(bestInput);
-      if (card && isVisibleLarge(card, 240, 38)) {
-        mountHolidayEffect(card, bestInput);
-      }
+      if (card && isVisibleLarge(card, 240, 38)) mountHolidayEffect(card, bestInput);
     }
   }
 
@@ -1068,17 +1683,156 @@
   }
 
   function refreshAll() {
-    if (!isSiteEnabled()) {
-      destroyAll();
-      return;
-    }
+    if (!isSiteEnabled()) { destroyAll(); return; }
     for (const ctrl of activeMounts.values()) ctrl.refresh();
     scanAndMount();
   }
 
   // ============================================================================
-  // 7. 手动点选元素挂载器（支持任意网页自由选择卡片）
+  // 7. Toast 提示、可视化主题选择面板与手动点选元素
   // ============================================================================
+  let toastTimer = null;
+  function showToast(text) {
+    if (!document.body) return;
+    let el = document.getElementById('ag-holiday-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'ag-holiday-toast';
+      el.style.cssText =
+        'position:fixed;top:20px;left:50%;transform:translateX(-50%) translateY(-6px);z-index:2147483647;background:rgba(24,24,27,0.92);color:#f4f4f5;border:1px solid rgba(255,255,255,0.18);border-radius:8px;padding:8px 16px;font-size:13px;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,0.45);opacity:0;transition:opacity 140ms ease,transform 140ms ease;pointer-events:none;user-select:none;backdrop-filter:blur(8px);';
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+    if (toastTimer) clearTimeout(toastTimer);
+    requestAnimationFrame(() => {
+      el.style.opacity = '1';
+      el.style.transform = 'translateX(-50%) translateY(0)';
+    });
+    toastTimer = setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transform = 'translateX(-50%) translateY(-6px)';
+    }, 1800);
+  }
+
+  function setTheme(themeId, silent = false) {
+    if (!THEMES.some((t) => t.id === themeId)) return;
+    globalCfg.theme = themeId;
+    gmSet(STORAGE_KEY_GLOBAL, globalCfg);
+    refreshAll();
+    rebuildMenu();
+    if (!silent) {
+      const meta = getThemeMeta(themeId);
+      showToast(`${meta.icon} 已切换特效主题：${meta.name} (Alt + S)`);
+    }
+  }
+
+  function cycleTheme() {
+    const idx = THEMES.findIndex((t) => t.id === globalCfg.theme);
+    const next = THEMES[(idx + 1) % THEMES.length];
+    setTheme(next.id, false);
+  }
+
+  function openThemePanel() {
+    const existing = document.getElementById('ag-holiday-panel-backdrop');
+    if (existing) { existing.remove(); return; }
+
+    const backdrop = document.createElement('div');
+    backdrop.id = 'ag-holiday-panel-backdrop';
+    backdrop.style.cssText =
+      'position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;';
+
+    const panel = document.createElement('div');
+    panel.style.cssText =
+      'width:440px;max-width:92vw;background:#18181b;color:#f4f4f5;border:1px solid rgba(255,255,255,0.14);border-radius:12px;padding:16px;box-shadow:0 16px 48px rgba(0,0,0,0.55);';
+
+    function renderPanel() {
+      const colorLabel = { auto: '自动配色', dark: '强制深色', light: '强制浅色' }[globalCfg.colorMode];
+      panel.innerHTML = '';
+
+      const header = document.createElement('div');
+      header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;';
+      const title = document.createElement('div');
+      title.textContent = 'Antigravity 氛围特效主题 (Alt + S 切换)';
+      title.style.cssText = 'font-size:14px;font-weight:600;';
+      const closeBtn = document.createElement('button');
+      closeBtn.textContent = '✕';
+      closeBtn.style.cssText = 'background:transparent;border:none;color:#a1a1aa;font-size:15px;cursor:pointer;padding:2px 6px;';
+      closeBtn.onclick = () => backdrop.remove();
+      header.append(title, closeBtn);
+
+      const grid = document.createElement('div');
+      grid.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px;';
+
+      for (const t of THEMES) {
+        const active = globalCfg.theme === t.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.style.cssText = `text-align:left;padding:8px 10px;border-radius:8px;cursor:pointer;border:1px solid ${
+          active ? '#60a5fa' : 'rgba(255,255,255,0.1)'
+        };background:${active ? 'rgba(96,165,250,0.16)' : 'rgba(255,255,255,0.03)'};color:#f4f4f5;transition:background 120ms;`;
+        btn.innerHTML = `<div style="font-size:13px;font-weight:600;margin-bottom:2px;">${t.icon} ${t.name}</div><div style="font-size:11px;color:#a1a1aa;line-height:1.35;">${t.desc}</div>`;
+        btn.onclick = () => {
+          setTheme(t.id, true);
+          renderPanel();
+        };
+        grid.appendChild(btn);
+      }
+
+      const controls = document.createElement('div');
+      controls.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.1);';
+
+      const makeToggle = (label, on, onClick) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = label;
+        b.style.cssText = `font-size:12px;padding:5px 10px;border-radius:6px;cursor:pointer;border:1px solid ${
+          on ? 'rgba(96,165,250,0.6)' : 'rgba(255,255,255,0.14)'
+        };background:${on ? 'rgba(96,165,250,0.18)' : 'rgba(255,255,255,0.05)'};color:#f4f4f5;`;
+        b.onclick = () => { onClick(); renderPanel(); };
+        return b;
+      };
+
+      controls.append(
+        makeToggle(`${isSiteEnabled() ? '✅' : '⬜'} 本站启用`, isSiteEnabled(), () => {
+          siteCfg.enabled = !isSiteEnabled();
+          gmSet(STORAGE_KEY_SITE, siteCfg);
+          refreshAll();
+          rebuildMenu();
+        }),
+        makeToggle(`${globalCfg.enableTop ? '✅' : '⬜'} 顶部动效`, globalCfg.enableTop, () => {
+          globalCfg.enableTop = !globalCfg.enableTop;
+          gmSet(STORAGE_KEY_GLOBAL, globalCfg);
+          refreshAll();
+          rebuildMenu();
+        }),
+        makeToggle(`${globalCfg.enableCorner ? '✅' : '⬜'} 角落纹理`, globalCfg.enableCorner, () => {
+          globalCfg.enableCorner = !globalCfg.enableCorner;
+          gmSet(STORAGE_KEY_GLOBAL, globalCfg);
+          refreshAll();
+          rebuildMenu();
+        }),
+        makeToggle(`🎨 ${colorLabel}`, true, () => {
+          const order = ['auto', 'dark', 'light'];
+          globalCfg.colorMode = order[(order.indexOf(globalCfg.colorMode) + 1) % order.length];
+          gmSet(STORAGE_KEY_GLOBAL, globalCfg);
+          refreshAll();
+          rebuildMenu();
+        }),
+        makeToggle('🎯 手动点选元素', false, () => {
+          backdrop.remove();
+          startElementPicker();
+        })
+      );
+
+      panel.append(header, grid, controls);
+    }
+
+    renderPanel();
+    backdrop.appendChild(panel);
+    backdrop.addEventListener('click', (e) => { if (e.target === backdrop) backdrop.remove(); });
+    document.body.appendChild(backdrop);
+  }
+
   function buildCssPath(el) {
     if (!el || el.nodeType !== 1) return '';
     if (el.id) return `#${CSS.escape(el.id)}`;
@@ -1086,16 +1840,11 @@
     let cur = el;
     while (cur && cur.nodeType === 1 && cur !== document.body && parts.length < 5) {
       let seg = cur.tagName.toLowerCase();
-      if (cur.id) {
-        parts.unshift(`#${CSS.escape(cur.id)}`);
-        break;
-      }
+      if (cur.id) { parts.unshift(`#${CSS.escape(cur.id)}`); break; }
       const parent = cur.parentElement;
       if (parent) {
         const siblings = [...parent.children].filter((c) => c.tagName === cur.tagName);
-        if (siblings.length > 1) {
-          seg += `:nth-of-type(${siblings.indexOf(cur) + 1})`;
-        }
+        if (siblings.length > 1) seg += `:nth-of-type(${siblings.indexOf(cur) + 1})`;
       }
       parts.unshift(seg);
       cur = parent;
@@ -1108,7 +1857,7 @@
     highlight.style.cssText =
       'position:fixed;pointer-events:none;z-index:2147483646;border:2px solid #60a5fa;background:rgba(96,165,250,0.14);border-radius:6px;transition:all 60ms ease;';
     const tip = document.createElement('div');
-    tip.textContent = '点击任意输入框/卡片挂载雪花与冰霜效果（按 Esc 取消）';
+    tip.textContent = '点击任意输入框/卡片挂载特效（按 Esc 取消）';
     tip.style.cssText =
       'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#18181b;color:#f4f4f5;border:1px solid rgba(255,255,255,0.22);border-radius:6px;padding:8px 16px;font-size:13px;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,0.5);pointer-events:none;';
     document.body.append(highlight, tip);
@@ -1137,8 +1886,7 @@
       const target = hovered || e.target;
       cleanup();
       if (target && target.nodeType === 1) {
-        const selector = buildCssPath(target);
-        siteCfg.customSelector = selector;
+        siteCfg.customSelector = buildCssPath(target);
         siteCfg.enabled = true;
         gmSet(STORAGE_KEY_SITE, siteCfg);
         destroyAll();
@@ -1149,19 +1897,14 @@
         rebuildMenu();
       }
     }
-    function onKey(e) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        cleanup();
-      }
-    }
+    function onKey(e) { if (e.key === 'Escape') { e.preventDefault(); cleanup(); } }
     document.addEventListener('mousemove', onMove, true);
     document.addEventListener('click', onClick, true);
     document.addEventListener('keydown', onKey, true);
   }
 
   // ============================================================================
-  // 8. 注册油猴菜单与 DOM 观察
+  // 8. 油猴菜单、快捷键（Alt + S）与 DOM 观察
   // ============================================================================
   let menuIds = [];
   function rebuildMenu() {
@@ -1172,10 +1915,21 @@
       }
     }
     menuIds = [];
-    const themeLabel = { auto: '自动检测', dark: '强制深色', light: '强制浅色' }[globalCfg.themeMode] || '自动检测';
+    const curMeta = getThemeMeta();
+    const colorLabel = { auto: '自动检测', dark: '强制深色', light: '强制浅色' }[globalCfg.colorMode] || '自动检测';
 
     menuIds.push(
-      GM_registerMenuCommand(`${isSiteEnabled() ? '✅' : '⬜'} 当前站点启用节日效果`, () => {
+      GM_registerMenuCommand(`🎛️ 打开主题选择面板（当前：${curMeta.icon} ${curMeta.name}）`, () => {
+        openThemePanel();
+      })
+    );
+    menuIds.push(
+      GM_registerMenuCommand(`🔀 切换下一个主题 (Alt + S)`, () => {
+        cycleTheme();
+      })
+    );
+    menuIds.push(
+      GM_registerMenuCommand(`${isSiteEnabled() ? '✅' : '⬜'} 当前站点启用特效`, () => {
         siteCfg.enabled = !isSiteEnabled();
         gmSet(STORAGE_KEY_SITE, siteCfg);
         refreshAll();
@@ -1183,32 +1937,16 @@
       })
     );
     menuIds.push(
-      GM_registerMenuCommand(`${globalCfg.enableSnow ? '❄️' : '⬜'} 顶部飘雪与动态积雪`, () => {
-        globalCfg.enableSnow = !globalCfg.enableSnow;
-        gmSet(STORAGE_KEY_GLOBAL, globalCfg);
-        refreshAll();
-        rebuildMenu();
-      })
-    );
-    menuIds.push(
-      GM_registerMenuCommand(`${globalCfg.enableFrost ? '🧊' : '⬜'} 卡片边缘分形冰霜`, () => {
-        globalCfg.enableFrost = !globalCfg.enableFrost;
-        gmSet(STORAGE_KEY_GLOBAL, globalCfg);
-        refreshAll();
-        rebuildMenu();
-      })
-    );
-    menuIds.push(
-      GM_registerMenuCommand(`🎨 配色模式：${themeLabel}（点击切换）`, () => {
+      GM_registerMenuCommand(`🎨 配色模式：${colorLabel}（点击切换）`, () => {
         const order = ['auto', 'dark', 'light'];
-        globalCfg.themeMode = order[(order.indexOf(globalCfg.themeMode) + 1) % order.length];
+        globalCfg.colorMode = order[(order.indexOf(globalCfg.colorMode) + 1) % order.length];
         gmSet(STORAGE_KEY_GLOBAL, globalCfg);
         refreshAll();
         rebuildMenu();
       })
     );
     menuIds.push(
-      GM_registerMenuCommand('🎯 手动点选页面元素挂载效果', () => {
+      GM_registerMenuCommand('🎯 手动点选页面元素挂载', () => {
         startElementPicker();
       })
     );
@@ -1225,18 +1963,25 @@
     }
   }
 
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey && (e.key === 's' || e.key === 'S' || e.code === 'KeyS')) {
+        e.preventDefault();
+        e.stopPropagation();
+        cycleTheme();
+      }
+    },
+    true
+  );
+
   let scanTimer = null;
   function scheduleScan() {
     if (scanTimer) return;
-    scanTimer = setTimeout(() => {
-      scanTimer = null;
-      scanAndMount();
-    }, 350);
+    scanTimer = setTimeout(() => { scanTimer = null; scanAndMount(); }, 350);
   }
 
-  const domObserver = new MutationObserver(() => {
-    if (isSiteEnabled()) scheduleScan();
-  });
+  const domObserver = new MutationObserver(() => { if (isSiteEnabled()) scheduleScan(); });
 
   if (document.body) {
     domObserver.observe(document.body, { childList: true, subtree: true });
