@@ -8,7 +8,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import './swarm-overlay.test.mjs';
 
-const source = fs.readFileSync(new URL('../antigravity-hans-overlay.js', import.meta.url), 'utf8');
+const source = fs.readFileSync(new URL('../resources/antigravity-hans-overlay.js', import.meta.url), 'utf8');
 const context = { window: { addEventListener() {}, removeEventListener() {}, location: { pathname: '/', href: 'http://127.0.0.1/' } }, document: { readyState: 'loading' } };
 vm.createContext(context);
 vm.runInContext(source.replace('  function run() {', '  globalThis.translateForTest = translate; globalThis.translateElementForTest = translateElement; globalThis.translateNodeForTest = translateNode; globalThis.isInAntigravityContainerForTest = isInAntigravityContainer; globalThis.createFlushSchedulerForTest = createFlushScheduler; globalThis.restoreProtectedCustomizationNamesForTest = restoreProtectedCustomizationNames; globalThis.translateKnownSlashDescriptionForTest = translateKnownSlashDescription; globalThis.translateCoordinatorWelcomeForTest = translateCoordinatorWelcome; globalThis.shouldSkipSubtreeForTest = shouldSkipSubtree;\n  function run() {'), context);
@@ -214,8 +214,11 @@ test('2.6.0 IDE settings options and placeholders preserve commands and identifi
   }
   for (const name of ['Fig', 'Piper (g4)', 'Cog (GoB)', 'Google Chrome', 'chromium/src', 'refs/heads/main']) {
     assert.equal(translate(name), name);
+
   }
 });
+
+
 
 test('2.6.0 IDE account, quota and settings controls are localized', () => {
   const pairs = [
@@ -1532,7 +1535,7 @@ test('IDE native language supplement is version-gated, reversible, and preserves
     indices.add(index);
     const sourceParameters = original.match(/\{\d+\}/g)?.sort() ?? [];
     const targetParameters = translated.match(/\{\d+\}/g)?.sort() ?? [];
-    // In IDE 2.6.0 this parameter is only the English plural suffix "s" or "".
+    // IDE 2.6.0-2.8.0 中索引 5772 的 {1} 仅用于英文复数后缀 "s" 或 ""
     if (index === 5772) assert.deepEqual(sourceParameters, ['{0}', '{1}']);
     assert.deepEqual(index === 5772 ? ['{0}'] : sourceParameters, targetParameters);
     const protectedTokens = original.match(/\$\{[^}]+\}|\$\([^)]+\)|#[A-Za-z0-9_.-]+#|`[^`\r\n]+`|https?:\/\/[^\s)]+|--[\w-]+/g) ?? [];
@@ -1742,6 +1745,98 @@ test('built-in "keep English labels" preset is off by default and toggles live',
   assert.equal(snapshot(), '快速模式 | 不受限制地运行所有命令。 | High | This Conversation');
 });
 
+test('"keep English labels" preset preserves Orchestrator and model aria-label', () => {
+  const store = new Map();
+  const makeEl = (ariaLabel) => {
+    const attrs = new Map(ariaLabel ? [['aria-label', ariaLabel]] : []);
+    return {
+      nodeType: 1,
+      closest() { return null; },
+      getAttribute: (name) => attrs.get(name) ?? null,
+      setAttribute: (name, value) => attrs.set(name, String(value)),
+    };
+  };
+  const parent = makeEl(null);
+  const modelButton = makeEl('Select model, current: Orchestrator');
+  const modelEffortButton = makeEl('Select model, current: Orchestrator High');
+  const make = (value) => ({ nodeType: 3, nodeValue: value, parentElement: parent });
+  const orchestrator = make('Orchestrator');
+  const settings = make('Orchestrator Settings');
+  const desc = make('Choose the models Orchestrator uses. A larger, smarter orchestrator model with a faster, cheaper executor gives high quality for fewer tokens.');
+  const nodes = [parent, modelButton, modelEffortButton, orchestrator, settings, desc];
+  const build = (custom) => {
+    const doc = {
+      nodeType: 9, readyState: 'loading', documentElement: { lang: 'en' },
+      createTreeWalker() { let i = 0; return { nextNode: () => nodes[i++] ?? null }; },
+      querySelectorAll() { return []; },
+    };
+    const win = {
+      addEventListener() {}, removeEventListener() {}, location: { pathname: '/', href: 'http://127.0.0.1/' },
+      localStorage: { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)) },
+      __antigravityZhCustom: custom,
+    };
+    const ctx = { window: win, document: doc, Node: { ELEMENT_NODE: 1, TEXT_NODE: 3, DOCUMENT_NODE: 9 }, NodeFilter: { SHOW_TEXT: 4, SHOW_ELEMENT: 1 } };
+    vm.createContext(ctx);
+    vm.runInContext(source.replace('  function run() {', '  globalThis.hooks = { setEnglishLabels, applyChinese, setLang };\n  function run() {'), ctx);
+    return ctx.hooks;
+  };
+  const descZh = '选择编排器使用的模型。用更强大聪明的编排模型搭配更快更省的执行模型，可用更少 Token 获得高质量结果。';
+  const snapshot = () => [
+    orchestrator.nodeValue,
+    settings.nodeValue,
+    desc.nodeValue,
+    modelButton.getAttribute('aria-label'),
+    modelEffortButton.getAttribute('aria-label'),
+  ].join(' | ');
+
+  let hooks = build([]);
+  hooks.applyChinese(false);
+  assert.equal(
+    snapshot(),
+    `编排器 | 编排器设置 | ${descZh} | 选择模型，当前：编排器 | 选择模型，当前：编排器 高`,
+    '默认关闭：Orchestrator 及模型无障碍标签全部汉化',
+  );
+
+  hooks.setEnglishLabels(true);
+  assert.equal(
+    snapshot(),
+    `Orchestrator | 编排器设置 | ${descZh} | 选择模型，当前：Orchestrator | 选择模型，当前：Orchestrator High`,
+    '开启：Orchestrator 与模型档位保留英文，标题与说明照常汉化',
+  );
+
+  hooks.setLang('en');
+  assert.equal(
+    snapshot(),
+    'Orchestrator | Orchestrator Settings | Choose the models Orchestrator uses. A larger, smarter orchestrator model with a faster, cheaper executor gives high quality for fewer tokens. | Select model, current: Orchestrator | Select model, current: Orchestrator High',
+  );
+  hooks.setLang('zh');
+  assert.equal(
+    snapshot(),
+    `Orchestrator | 编排器设置 | ${descZh} | 选择模型，当前：Orchestrator | 选择模型，当前：Orchestrator High`,
+  );
+
+  hooks.setEnglishLabels(false);
+  assert.equal(
+    snapshot(),
+    `编排器 | 编排器设置 | ${descZh} | 选择模型，当前：编排器 | 选择模型，当前：编排器 高`,
+    '关闭后恢复默认中文翻译',
+  );
+
+  // 个人自定义规则优先于内置「选项名保留英文」预设
+  store.set('antigravityHansEnglishLabels', '1');
+  orchestrator.nodeValue = 'Orchestrator';
+  settings.nodeValue = 'Orchestrator Settings';
+  desc.nodeValue = 'Choose the models Orchestrator uses. A larger, smarter orchestrator model with a faster, cheaper executor gives high quality for fewer tokens.';
+  modelButton.setAttribute('aria-label', 'Select model, current: Orchestrator');
+  modelEffortButton.setAttribute('aria-label', 'Select model, current: Orchestrator High');
+  hooks = build([['Orchestrator', '调度器']]);
+  hooks.applyChinese(true);
+  assert.equal(
+    snapshot(),
+    `调度器 | 编排器设置 | ${descZh} | 选择模型，当前：Orchestrator | 选择模型，当前：Orchestrator High`,
+  );
+});
+
 test('IDE workbench synchronizes language and label preferences with cross-origin agent frames', () => {
   function makePage(location, preferences = {}) {
     const listeners = new Map();
@@ -1816,6 +1911,186 @@ test('IDE workbench synchronizes language and label preferences with cross-origi
   top.window.__antigravityZhPatchCleanup();
 });
 
+test('IDE agent frames follow the workbench language on chat and plugin routes', () => {
+  function makeAgentFrame(pathname) {
+    const listeners = new Map();
+    const parent = { nodeType: 1, closest() { return null; }, getAttribute() { return null; }, setAttribute() {} };
+    const feedback = { nodeType: 3, nodeValue: 'Give Feedback', parentElement: parent };
+    const document = {
+      nodeType: 9, readyState: 'loading', documentElement: { lang: 'en' },
+      querySelectorAll() { return []; },
+      createTreeWalker() { let i = 0; const nodes = [parent, feedback]; return { nextNode: () => nodes[i++] ?? null }; },
+    };
+    const window = {
+      location: { protocol: 'http:', hostname: '127.0.0.1', pathname, href: 'http://127.0.0.1:62524' + pathname },
+      localStorage: { getItem: () => null, setItem() {} },
+      addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); },
+      removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
+    };
+    const ctx = {
+      window, document, Node: { ELEMENT_NODE: 1, TEXT_NODE: 3, DOCUMENT_NODE: 9 }, NodeFilter: { SHOW_TEXT: 4, SHOW_ELEMENT: 1 },
+      setInterval: () => 1, clearInterval: () => {},
+    };
+    vm.createContext(ctx);
+    vm.runInContext(source.replace('  function run() {', '  globalThis.hooks = { startPreferenceSync, setLang, applyChinese, setEnglishLabels };\n  function run() {'), ctx);
+    return { ctx, window, feedback, dispatch(type, event) { for (const fn of listeners.get(type) ?? []) fn(event); } };
+  }
+
+  const topProxy = { postMessage() {} };
+  const state = { type: 'antigravity-hans-preferences-state', lang: 'en', englishLabels: false };
+  for (const route of ['/', '/settings-standalone', '/c/0cda9c66-37d4-4102-a2b0-1e2f351cca52', '/forked/abc/dev_1', '/customizations/plugins/test-plugin']) {
+    const frame = makeAgentFrame(route);
+    frame.window.top = topProxy;
+    frame.ctx.hooks.applyChinese(false);
+    assert.equal(frame.feedback.nodeValue, '提供反馈', route);
+    frame.ctx.hooks.startPreferenceSync();
+    frame.dispatch('message', { data: state, source: topProxy, origin: 'vscode-file://vscode-app' });
+    assert.equal(frame.feedback.nodeValue, 'Give Feedback', `${route} 未跟随工作台语言状态`);
+    frame.window.__antigravityZhPatchCleanup();
+  }
+
+  for (const route of ['/unknown-route', '/c/', '/c/../etc', '/settings-standalone/x']) {
+    const frame = makeAgentFrame(route);
+    frame.window.top = topProxy;
+    frame.ctx.hooks.applyChinese(false);
+    frame.ctx.hooks.startPreferenceSync();
+    frame.dispatch('message', { data: state, source: topProxy, origin: 'vscode-file://vscode-app' });
+    assert.equal(frame.feedback.nodeValue, '提供反馈', `${route} 不应接受语言状态`);
+    frame.window.__antigravityZhPatchCleanup();
+  }
+});
+
+test('IDE titlebar entry measures clearance against the toolbar container, not the whole right region', () => {
+  const box = (left, right, top = 0, bottom = 34) => ({ left, top, right, bottom, width: right - left, height: bottom - top });
+  function makeNode(className, rect, children = []) {
+    const matches = (selector) => (selector.startsWith('[class*="')
+      ? className.includes(selector.slice(9, -2))
+      : className.split(/\s+/).includes(selector.slice(1)));
+    return {
+      nodeType: 1, className, children, rect, isConnected: true,
+      get firstElementChild() { return this.children[0] ?? null; },
+      getAttribute() { return null; },
+      setAttribute() {},
+      closest() { return null; },
+      getBoundingClientRect() { return this.rect; },
+      querySelector(selector) {
+        for (const child of this.children) {
+          if (child.matches(selector)) return child;
+          const found = child.querySelector(selector);
+          if (found) return found;
+        }
+        return null;
+      },
+      matches,
+    };
+  }
+
+  function buildAnchor({ actionLeft = 1414, winControls = true, actionContainer = true } = {}) {
+    const center = makeNode('titlebar-center', box(757, 949));
+    const toolbar = makeNode('action-toolbar-container', box(actionLeft, actionLeft + 155));
+    const controls = makeNode('window-controls-container', box(1583, 1707));
+    const rightChildren = [];
+    if (actionContainer) rightChildren.push(toolbar);
+    if (winControls) rightChildren.push(controls);
+    const right = makeNode('titlebar-right', box(959, 1707), rightChildren);
+    const titlebar = makeNode('part titlebar', box(0, 1707, 0, 35), [makeNode('titlebar-left', box(0, 747)), center, right]);
+    const document = { readyState: 'loading', querySelectorAll: () => [titlebar], body: {} };
+    const ctx = {
+      window: {
+        location: { href: 'vscode-file://vscode-app/workbench.html' }, innerWidth: 1707, top: null,
+        addEventListener() {}, removeEventListener() {},
+      },
+      document,
+    };
+    ctx.window.top = ctx.window;
+    vm.createContext(ctx);
+    vm.runInContext(source.replace('  function run() {', '  globalThis.hook = { findTitlebarAnchor };\n  function run() {'), ctx);
+    return { anchor: ctx.hook.findTitlebarAnchor(), toolbar, right };
+  }
+
+  // 命令中心与右侧工具区只差 10px，但按钮实际插入的工具容器距命令中心 465px。
+  const mounted = buildAnchor();
+  assert.ok(mounted.anchor, 'IDE 布局应返回标题栏锚点');
+  assert.equal(mounted.anchor.mode, 'ide');
+  assert.equal(mounted.anchor.container, mounted.toolbar);
+
+  // 无工具容器时改为插入右侧区域本身，空隙不足仍应回退。
+  assert.equal(buildAnchor({ actionContainer: false }).anchor, null, '右侧区域紧邻命令中心时必须回退');
+  // 工具容器本身紧邻命令中心时同样回退。
+  assert.equal(buildAnchor({ actionLeft: 960 }).anchor, null, '工具容器空间不足时必须回退');
+});
+
+test('desktop titlebar entry accepts Windows titlebar offset below in-window menu bar', () => {
+  const box = (left, right, top, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top });
+  function makeNode(className, rect, children = []) {
+    const matches = (selector) => {
+      if (selector.startsWith('[class*="')) return className.includes(selector.slice(9, -2));
+      return selector.split('.').filter(Boolean).every((cls) => className.split(/\s+/).includes(cls));
+    };
+    return {
+      nodeType: 1, className, children, rect, isConnected: true,
+      get firstElementChild() { return this.children[0] ?? null; },
+      get lastElementChild() { return this.children[this.children.length - 1] ?? null; },
+      getAttribute() { return null; },
+      closest() { return null; },
+      getBoundingClientRect() { return this.rect; },
+      querySelector(selector) {
+        for (const child of this.children) {
+          if (child.matches(selector)) return child;
+          const found = child.querySelector(selector);
+          if (found) return found;
+        }
+        return null;
+      },
+      matches,
+    };
+  }
+
+  function runProbe({ tbTop = 30, tbBottom = 70, rightTop = 36, rightBottom = 64, btnRect = box(1470, 1528, 38, 62) } = {}) {
+    const left = makeNode('flex items-center', box(257, 639, rightTop, rightBottom));
+    const actionGroup = makeNode('flex items-center gap-1', box(1531, 1667, rightTop, rightBottom));
+    const right = makeNode('flex items-center justify-end shrink-0', box(1531, 1707.33, rightTop, rightBottom), [actionGroup]);
+    const titlebar = makeNode('flex w-full @container/titlebar', box(257, 1707.33, tbTop, tbBottom), [left, right]);
+    const document = { readyState: 'loading', querySelectorAll: () => [titlebar], body: {} };
+    const ctx = {
+      window: {
+        location: { href: 'https://127.0.0.1:22332/c/test' }, innerWidth: 1707, top: null,
+        addEventListener() {}, removeEventListener() {},
+      },
+      document,
+    };
+    ctx.window.top = ctx.window;
+    vm.createContext(ctx);
+    vm.runInContext(
+      source.replace('  function run() {', '  globalThis.hook = { findTitlebarAnchor, verifyTitlebarButtonGeometry };\n  function run() {'),
+      ctx,
+    );
+    const anchor = ctx.hook.findTitlebarAnchor();
+    const btn = { isConnected: true, getBoundingClientRect: () => btnRect };
+    return { anchor, actionGroup, valid: anchor ? ctx.hook.verifyTitlebarButtonGeometry(btn, anchor) : false };
+  }
+
+  // Windows 桌面版顶部有 30px 窗内菜单栏，标题栏位于 30..70
+  const winDesktop = runProbe();
+  assert.ok(winDesktop.anchor, 'Windows 桌面版标题栏应被识别');
+  assert.equal(winDesktop.anchor.mode, 'desktop');
+  assert.equal(winDesktop.anchor.container, winDesktop.actionGroup);
+  assert.equal(winDesktop.valid, true, '标题栏内按钮几何校验应通过');
+
+  // DPI 缩放下按钮底缘略超 64px 但仍在标题栏内，也应通过
+  const scaled = runProbe({ rightTop: 38, rightBottom: 68, btnRect: box(1470, 1528, 42, 66) });
+  assert.ok(scaled.anchor);
+  assert.equal(scaled.valid, true);
+
+  // 按钮掉出标题栏下方应拒绝
+  const overflowed = runProbe({ btnRect: box(1470, 1528, 72, 96) });
+  assert.equal(overflowed.valid, false, '超出标题栏下沿的按钮应被拒绝');
+
+  // 页面正文中的伪标题栏（top 过深）仍应忽略
+  const midPage = runProbe({ tbTop: 120, tbBottom: 160, rightTop: 126, rightBottom: 154 });
+  assert.equal(midPage.anchor, null, '正文区域中的非顶栏元素不得被识别为标题栏');
+});
+
 test('normal app shares preferences only with the recognized Swarm plugin frame', () => {
   const listeners = new Map();
   const window = {
@@ -1837,8 +2112,2796 @@ test('normal app shares preferences only with the recognized Swarm plugin frame'
   assert.equal(replies[0].data.lang, 'en');
   assert.equal(replies[0].data.englishLabels, true);
   assert.equal(replies[0].origin, 'plugin://swarm--swarm_board-ab12c');
+  listeners.get('message')({ data: request, source: peer, origin: 'plugin://swarm--swarm_board-7192' });
+  assert.equal(replies.length, 2);
+  assert.equal(replies[1].origin, 'plugin://swarm--swarm_board-7192');
   listeners.get('message')({ data: request, source: peer, origin: 'plugin://swarm--swarm_board-ab12c.example' });
-  assert.equal(replies.length, 1, 'unrecognized plugin origins must not receive preferences');
+  assert.equal(replies.length, 2, 'unrecognized plugin origins must not receive preferences');
   window.__antigravityZhPatchCleanup();
   assert.equal(listeners.has('message'), false);
+});
+
+test('2.34.0 normal app greetings, orchestrator settings and controls are localized', () => {
+  for (const [input, expected] of [
+    ['Good to see you, 张三（alice）. What\'s next?', '很高兴见到你，张三（alice）。接下来做什么？'],
+    ['Hey 张三（alice）, what should we build today?', '嗨，张三（alice），今天想构建什么？'],
+    ['Welcome back, 张三（alice）. Where should we pick up?', '欢迎回来，张三（alice）。我们从哪里继续？'],
+    ['Branch, current: main', '分支，当前：main'],
+    ['Branch, current: feat/new-ui', '分支，当前：feat/new-ui'],
+    ['Orchestrator Settings', '编排器设置'],
+    ['Orchestrator Model', '编排器模型'],
+    ['Executor Model', '执行器模型'],
+    ['Orchestrator', '编排器'],
+    ['Choose the models Orchestrator uses. A larger, smarter orchestrator model with a faster, cheaper executor gives high quality for fewer tokens.', '选择编排器使用的模型。用更强大聪明的编排模型搭配更快更省的执行模型，可用更少 Token 获得高质量结果。'],
+    ['Plans the work, makes design decisions, and reviews the result. Pick a top-tier model. You can also pick one per conversation from the Orchestrator row in the model menu.', '负责规划任务、制定设计决策并审核结果。请选择顶级模型。你也可以在模型菜单的编排器行中为每个对话单独选择。'],
+    ['Carries out the plan: searches, edits, builds, and tests. Pick a faster, cheaper model.', '负责执行计划：搜索、编辑、构建与测试。请选择更快、更低成本的模型。'],
+    ['Input Box', '输入框'],
+    ['Choose which key sends a message in the chat composer.', '选择在聊天输入框中用于发送消息的按键。'],
+    ['Press Enter to send, Shift+Enter for a new line.', '按 Enter 发送，按 Shift+Enter 换行。'],
+    ['Press Ctrl+Enter to send, Enter for a new line.', '按 Ctrl+Enter 发送，按 Enter 换行。'],
+    ['Font Size', '字体大小'],
+    ['Code Preview', '代码预览'],
+    ['Background color picker', '背景色选择器'],
+    ['Foreground color picker', '前景色选择器'],
+    ['Accent color picker', '强调色选择器'],
+    ['Submit Prompt (Alternate to Enter)', '发送提示词（Enter 备用快捷键）'],
+    ['Enter always submits. This adds a second shortcut.', 'Enter 始终发送，此项用于添加第二组快捷键。'],
+    ['Jump to Previous Prompt', '跳转到上一条提示词'],
+    ['Jump to Next Prompt', '跳转到下一条提示词'],
+    ['Side Question Selection', '侧边提问选择'],
+    ['Terminal: Select All', '终端：全选'],
+    ['You are subscribed to the best Google AI plan.', '您已订阅最高级别的 Google AI 套餐。'],
+    ['Delete All Data', '删除所有数据'],
+    ['Connect to Google Workspace, including Docs, Sheets, Slides, Drive, Calendar, and Gmail.', '连接到 Google Workspace，包括 Docs、Sheets、Slides、Drive、Calendar 和 Gmail。'],
+    ['Search, read, draft, and send emails in Gmail.', '在 Gmail 中搜索、阅读、起草和发送邮件。'],
+    ['Thinking effort', '推理强度'],
+    ['Extra High', '极高'],
+    ['Controls how much time and quota the model spends reasoning before responding. Higher effort improves accuracy on hard problems, at the cost of slower responses and higher quota use.', '控制模型在回复前用于推理的时间与额度。更高的强度可提升复杂问题的准确度，但响应更慢且消耗更多额度。'],
+    ['Gemini 4 Neon High', 'Gemini 4 Neon 高'],
+    ['Gemini 4 Neon Extra High', 'Gemini 4 Neon 极高'],
+    ['5h limit', '5 小时限额'],
+    ['Resets in 6d 13h', '6 天 13 小时后重置'],
+    ['Resets in 56m', '56 分钟后重置'],
+    ['98% left', '剩余 98%'],
+    ['100% left', '剩余 100%'],
+    ['4h', '4小时'],
+    ['Project: Antigravity-Hans', '项目：Antigravity-Hans'],
+    ['Open conversation 00000000-0000-4000-8000-000000000001', '打开对话 00000000-0000-4000-8000-000000000001'],
+    ['Updated 11:20 PM', '更新于 11:20 PM'],
+    ['GPT-OSS 120B (Medium)', 'GPT-OSS 120B (中)'],
+    ['Leaving Soon', '即将下线'],
+    ['For most deep reasoning and complex problems', '适用于大多数深度推理与复杂问题'],
+    ['The original Gemini 4 model for advanced workflows. Leaving on Nov 30.', '面向高级工作流的原版 Gemini 4 模型。将于 11 月 30 日下线。'],
+  ]) {
+    assert.equal(translate(input), expected);
+    assert.equal(translate(expected), expected, `translation not idempotent: ${expected}`);
+  }
+  assert.equal(translate('1 agent running'), '1 个智能体正在运行');
+  assert.equal(translate('3 agents running'), '3 个智能体正在运行');
+  assert.equal(translate('No agents running'), '没有正在运行的智能体');
+
+  // 模型菜单中的 New 徽章译为「新」，独立按钮仍译为「新建」
+  const badgeNode = {
+    nodeType: 3,
+    nodeValue: 'New',
+    parentElement: { closest(sel) { return sel.includes('[role="menuitem"]') ? {} : null; } },
+  };
+  context.translateNodeForTest(badgeNode);
+  assert.equal(badgeNode.nodeValue, '新');
+  assert.equal(translate('New'), '新建');
+});
+
+test('2.8.0 IDE controls, marketplace and strict mode descriptions are localized', () => {
+  for (const [input, expected] of [
+    ['Ask first', '先询问'],
+    ['Always run', '始终运行'],
+    ['Accept all', '全部接受'],
+    ['Reject all', '全部拒绝'],
+    ['Tool Calls', '工具调用'],
+    ['Fix with Agent', '使用智能体修复'],
+    ['Refresh MCP servers', '刷新 MCP 服务器'],
+    ['Auto (detected)', '自动（已检测）'],
+    ['Connected apps', '已连接的应用'],
+    ['Execute JavaScript Policy', '执行 JavaScript 策略'],
+    ['Browser allowlisted URLs', '浏览器允许列表 URL'],
+    ['Searching Agent Market...', '正在搜索智能体市场...'],
+    ['Show more results on Agent Market', '在智能体市场中查看更多结果'],
+    ['New Editor Window', '新建编辑器窗口'],
+    ['Toggle Status Bar', '切换状态栏'],
+    ['Agent will always ask to review in strict mode.', '严格模式下，智能体始终会请求你审核。'],
+    ['Agent cannot modify files outside of the workspace in strict mode.', '严格模式下，智能体无法修改工作区之外的文件。'],
+    ['Select an Antigravity action', '选择 Antigravity 操作'],
+    ['Add Selection to Chat', '将所选内容添加到对话'],
+    ['Focus Panel', '聚焦面板'],
+    ['Manage Data Sharing & Telemetry', '管理数据共享与遥测'],
+    ['Open Changelog', '打开更新日志'],
+    ['Show Third Party Notices', '显示第三方声明'],
+    ['Reset Conversation State', '重置对话状态'],
+    ['Toggle Inline Diff', '切换行内差异'],
+  ]) {
+    assert.equal(translate(input), expected);
+    assert.equal(translate(expected), expected, `translation not idempotent: ${expected}`);
+  }
+
+  // 主窗口下，即使工作区名含 antigravity 导致节点带有 antigravity-hans-name-dir-icon 类名，
+  // 资源管理器文件树中的目录名与文件名也绝不能被误翻
+  const oldPathname = context.window.location.pathname;
+  const oldHref = context.window.location.href;
+  context.window.location.pathname = '/workbench.html';
+  context.window.location.href = 'vscode-file://vscode-app/workbench.html';
+  try {
+    const explorerLabel = {
+      nodeType: 1,
+      closest(sel) {
+        if (sel.includes('.explorer-folders-view') || sel.includes('.explorer-item')) return this;
+        if (sel.includes('[class*="antigravity"]')) return this;
+        return null;
+      },
+    };
+    const explorerText = { nodeType: 3, nodeValue: 'resources', parentElement: explorerLabel };
+    context.translateNodeForTest(explorerText);
+    assert.equal(explorerText.nodeValue, 'resources');
+  } finally {
+    context.window.location.pathname = oldPathname;
+    context.window.location.href = oldHref;
+  }
+
+  // conversation-view 容器自身带 data-cascade-id 时，不应把内部输入框占位符误判为侧边栏历史会话标题
+  const placeholderEl = {
+    nodeType: 1,
+    closest(sel) {
+      if (sel.includes('[data-cascade-id]:not([data-testid="conversation-view"])')) return null;
+      return null;
+    },
+  };
+  const placeholderNode = { nodeType: 3, nodeValue: 'Ask anything, @ to mention, / for actions', parentElement: placeholderEl };
+  context.translateNodeForTest(placeholderNode);
+  assert.equal(placeholderNode.nodeValue, '想问什么都可以，@ 引用，/ 执行动作');
+});
+
+
+test('2.34.0 model picker New badges are distinct from create actions', () => {
+  context.Node = { ELEMENT_NODE: 1, TEXT_NODE: 3, DOCUMENT_NODE: 9 };
+  const badgeSelector = '[data-testid="model-selector-panel"] .bg-secondary.rounded-full';
+
+  for (const [inModelBadge, input, expected] of [
+    [true, ' New ', ' 新 '],
+    [true, 'New', '新'],
+    [true, 'Notice', '提示'],
+    [false, 'New', '新建'],
+    [false, 'New Conversation', '新建对话'],
+  ]) {
+    const label = {
+      nodeType: 1,
+      closest(selector) { return inModelBadge && selector === badgeSelector ? this : null; },
+      getAttribute() { return null; },
+    };
+    const text = { nodeType: 3, nodeValue: input, parentElement: label };
+    context.translateNodeForTest(text);
+    assert.equal(text.nodeValue, expected);
+    text.__zh_patched = false;
+    context.translateNodeForTest(text);
+    assert.equal(text.nodeValue, expected, 'reprocessing changed the translation');
+  }
+});
+
+
+test('2.35.1 desktop environment, text direction and running-state labels are localized', () => {
+  for (const [input, expected] of [
+    ['SSH Host', 'SSH 主机'],
+    ['Search Hosts…', '搜索主机…'],
+    ['Loading Hosts…', '正在加载主机…'],
+    ['No matching hosts', '没有匹配的主机'],
+    ['No hosts in ~/.ssh/config yet', '~/.ssh/config 中还没有主机'],
+    ['Connect to SSH Host…', '连接到 SSH 主机…'],
+    ["Create a project on a machine you reach over SSH. It opens in that host's own window.", '在通过 SSH 连接的计算机上创建项目，并在该主机的专用窗口中打开。'],
+    ['1 hidden host', '1 台隐藏的主机'],
+    ['5 hidden hosts', '5 台隐藏的主机'],
+    ['Switch to default text direction', '切换到默认文字方向'],
+    ['Switch to RTL text direction', '切换到从右向左的文字方向'],
+    ['Model cannot be changed while the agent is running', '智能体运行期间无法更换模型'],
+    ['Permissions cannot be changed while the agent is running', '智能体运行期间无法更改权限'],
+  ]) {
+    assert.equal(translate(input), expected);
+    assert.equal(translate(expected), expected);
+  }
+  assert.equal(translate('example: 5 hidden hosts'), 'example: 5 hidden hosts');
+});
+
+test('2.35.1 only the plugin details Added badge uses the plugin translation', () => {
+  context.Node = { ELEMENT_NODE: 1, TEXT_NODE: 3, DOCUMENT_NODE: 9 };
+  const badgeSelector = '[data-testid="plugin-detail-added-badge"]';
+  for (const isBadge of [true, false]) {
+    const label = {
+      nodeType: 1,
+      closest(selector) { return isBadge && selector === badgeSelector ? this : null; },
+      getAttribute() { return null; },
+    };
+    const text = { nodeType: 3, nodeValue: 'Added', parentElement: label };
+    context.translateNodeForTest(text);
+    assert.equal(text.nodeValue, isBadge ? '已添加' : 'Added');
+  }
+});
+
+
+test('2.35.2 model selection notes localize the tooltip and accessible label', () => {
+  for (const [input, expected] of [
+    ['Applies to /btw and messages sent after this turn', '适用于 /btw 和本轮结束后发送的消息'],
+    ['Applies to messages sent after this turn', '适用于本轮结束后发送的消息'],
+  ]) {
+    assert.equal(translate(input), expected);
+    const label = translate('Select model, current: Gemini 4 Neon Medium. ' + input);
+    assert.equal(label, '选择模型，当前：Gemini 4 Neon 中. ' + expected);
+    assert.equal(translate(label), label);
+  }
+  assert.equal(translate('Model cannot be changed while the agent is running'), '智能体运行期间无法更换模型');
+  assert.equal(translate('Permissions cannot be changed while the agent is running'), '智能体运行期间无法更改权限');
+});
+
+test('2.35.2 orchestrator routing, SSH dialog, browsing data and /btw validation are localized', () => {
+  context.Node = { ELEMENT_NODE: 1, TEXT_NODE: 3, DOCUMENT_NODE: 9 };
+
+  // 1. 静态词条与动态模板（含二次翻译幂等与变量保护）
+  for (const [input, expected] of [
+    ['Model selection', '模型选择'],
+    [
+      'Default uses server-managed routing and Orchestrator quota. Custom pins specific models for orchestration and execution.',
+      '默认使用服务端托管路由和编排器额度；自定义可为编排和执行固定指定模型。',
+    ],
+    ['Orchestrator model selection', '编排器模型选择'],
+    ['Default (Gemini Pro)', '默认 (Gemini Pro)'],
+    ["The Orchestrator's own planner", '编排器自带规划器'],
+    ['Open SSH Host', '打开 SSH 主机'],
+    ['Connect to SSH Host', '连接到 SSH 主机'],
+    ['Stop SSH Server…', '停止 SSH 服务器…'],
+    ['Switch to This Computer', '切换到此电脑'],
+    ['Switch To', '切换到'],
+    ['Then create the project in its window.', '然后在其窗口中创建项目。'],
+    ["A host can't contain spaces.", '主机名不能包含空格。'],
+    ['Connecting…', '正在连接…'],
+    ['Remove from Recent', '从最近使用中移除'],
+    ['Hide from this list', '从此列表中隐藏'],
+    ['Show in the list again', '在列表中重新显示'],
+    ['SSH Config', 'SSH 配置'],
+    ['SSH Config (work_ssh_config)', 'SSH 配置 (work_ssh_config)'],
+    ['SSH config:', 'SSH 配置：'],
+    ['SSH config: ~/.ssh/config (default)', 'SSH 配置：~/.ssh/config（默认）'],
+    ['SSH config: work_ssh_config', 'SSH 配置：work_ssh_config'],
+    ['~/.ssh/config (default)', '~/.ssh/config（默认）'],
+    ['Choose File…', '选择文件…'],
+    ['Use Default', '使用默认'],
+    ['Hidden hosts', '已隐藏的主机'],
+    ["Couldn't load your SSH hosts", '无法加载 SSH 主机列表'],
+    ["Couldn't load your SSH hosts. You can still type one.", '无法加载 SSH 主机列表，你仍可手动输入。'],
+    ['The Hub sent an unexpected response.', 'Hub 返回了意外响应。'],
+    ['Enter [user@]host[:port], or pick a host from your SSH config.', '输入 [user@]host[:port]，或从 SSH 配置中选择主机。'],
+    ['Connected to prod-box', '已连接到 prod-box'],
+    ['Connected to default', '已连接到 default'],
+    ['Connecting to prod-box…', '正在连接到 prod-box…'],
+    ["Couldn't connect to prod-box", '无法连接到 prod-box'],
+    ['Removed prod-box from Recent', '已从最近使用中移除 prod-box'],
+    ["Couldn't remove prod-box from Recent", '无法从最近使用中移除 prod-box'],
+    ['No hosts in work_ssh_config yet. Type one above.', 'work_ssh_config 中还没有主机，你可在上方输入。'],
+    ['No hosts in ~/.ssh/config yet. Type one above.', '~/.ssh/config 中还没有主机，你可在上方输入。'],
+    ['Browsing data', '浏览数据'],
+    [
+      'Clear history, cookies and site data from the built-in browser, or manage cookies for each site.',
+      '清除内置浏览器的历史记录、Cookie 和站点数据，或按站点管理 Cookie。',
+    ],
+    ['Cleared built-in browser data', '已清除内置浏览器数据'],
+    ['Cleared built-in browser history', '已清除内置浏览器历史记录'],
+    ['Clear Browsing Data?', '清除浏览数据？'],
+    ["Choose what to clear from the built-in browser. It can't be undone.", '选择要从内置浏览器清除的内容。此操作无法撤销。'],
+    ['Visited URLs and autocomplete suggestions.', '访问过的网址和自动补全建议。'],
+    ['Cookies and other site data', 'Cookie 及其他站点数据'],
+    [
+      'Cookies, site storage and cache. Signs you out of all sites in the built-in browser and reloads its open tabs.',
+      'Cookie、站点存储和缓存。这会退出内置浏览器中所有站点的登录状态并重新加载已打开的标签页。',
+    ],
+    [
+      'An agent is using the built-in browser. Clearing its data signs the agent out of sites and may interrupt its task.',
+      '智能体正在使用内置浏览器。清除数据会退出智能体的站点登录状态，并可能中断当前任务。',
+    ],
+    ["Couldn't clear browsing data. Try again.", '无法清除浏览数据，请重试。'],
+    ['Cookies by Site', '按站点管理 Cookie'],
+    [
+      "Cookies the built-in browser stores for each site. Deleting a site's cookies usually signs you out of it. Other site data (local storage, IndexedDB, cache) is cleared only by Browsing data → Clear.",
+      '内置浏览器为每个站点保存的 Cookie。删除某站点的 Cookie 通常会退出该站点登录。其他站点数据（本地存储、IndexedDB、缓存）仅能通过“浏览数据 → 清除”清理。',
+    ],
+    ['Loading cookies…', '正在加载 Cookie…'],
+    ["Couldn't load cookies.", '无法加载 Cookie。'],
+    ['No sites have cookies in the built-in browser.', '内置浏览器中没有任何站点保存了 Cookie。'],
+    ['Search sites...', '搜索站点...'],
+    ['Search sites', '搜索站点'],
+    ['Sites with cookies', '包含 Cookie 的站点'],
+    ['1 cookie', '1 个 Cookie'],
+    ['12 cookies', '12 个 Cookie'],
+    ['Delete cookies for example.com', '删除 example.com 的 Cookie'],
+    ['Deleted cookies for example.com', '已删除 example.com 的 Cookie'],
+    ["Couldn't delete cookies for example.com. Try again.", '无法删除 example.com 的 Cookie，请重试。'],
+    ['No sites match “Cancel”.', '没有匹配“Cancel”的站点。'],
+    ['Enter a side question after /btw', '请在 /btw 后输入侧边问题'],
+  ]) {
+    assert.equal(translate(input), expected, input);
+    assert.equal(translate(expected), expected, `translation not idempotent: ${expected}`);
+  }
+
+  // 2. aria-label 专项模板优先于通用 Remove / Delete
+  const targetHost = "prod-box $& $$ $'";
+  for (const [input, expected] of [
+    [`Remove ${targetHost} from Recent`, `从最近使用中移除：${targetHost}`],
+    [`Hide ${targetHost} from this list`, `从此列表中隐藏：${targetHost}`],
+    [`Show ${targetHost} in the list again`, `在列表中重新显示：${targetHost}`],
+    [`Delete cookies for ${targetHost}`, `删除 Cookie：${targetHost}`],
+  ]) {
+    const attrs = new Map([['aria-label', input]]);
+    const element = {
+      nodeType: 1,
+      closest() { return null; },
+      getAttribute(name) { return attrs.get(name) ?? null; },
+      setAttribute(name, value) { attrs.set(name, value); },
+    };
+    context.translateElementForTest(element);
+    assert.equal(attrs.get('aria-label'), expected, input);
+    context.translateElementForTest(element);
+    assert.equal(attrs.get('aria-label'), expected, `aria-label not idempotent: ${input}`);
+  }
+
+  // 3. React 拆分纯文本兄弟节点（中间变量即使与英文词条同名也不得被翻译）
+  const splitCases = [
+    {
+      matchTestId: 'ssh-connect-error',
+      mode: 'closest',
+      parts: ["Couldn't connect to ", 'default'],
+      expected: ['无法连接到 ', 'default'],
+    },
+    {
+      matchTestId: 'ssh-connect-dialog',
+      mode: 'closest',
+      parts: ['No hosts in ', 'default', ' yet. Type one above.'],
+      expected: ['', 'default', ' 中还没有主机，你可在上方输入。'],
+    },
+    {
+      matchTestId: 'browser-site-data-delete-error',
+      mode: 'matches',
+      parts: ["Couldn't delete cookies for ", 'example.com', '. Try again.'],
+      expected: ['无法删除 ', 'example.com', ' 的 Cookie，请重试。'],
+    },
+    {
+      matchTestId: 'browser-site-data-no-match',
+      mode: 'matches',
+      parts: ['No sites match “', 'Cancel', '”.'],
+      expected: ['没有匹配“', 'Cancel', '”的站点。'],
+    },
+  ];
+  for (const item of splitCases) {
+    const childNodes = item.parts.map((value) => ({ nodeType: 3, nodeValue: value }));
+    const element = {
+      nodeType: 1,
+      childNodes,
+      matches(sel) { return item.mode === 'matches' && sel.includes(item.matchTestId); },
+      closest(sel) { return item.mode === 'closest' && sel.includes(item.matchTestId) ? this : null; },
+      getAttribute() { return null; },
+    };
+    for (const n of childNodes) n.parentElement = element;
+    context.translateElementForTest(element);
+    assert.deepEqual(childNodes.map((n) => n.nodeValue), item.expected);
+    for (const n of childNodes) context.translateNodeForTest(n);
+    assert.deepEqual(childNodes.map((n) => n.nodeValue), item.expected);
+    context.translateElementForTest(element);
+    assert.deepEqual(childNodes.map((n) => n.nodeValue), item.expected);
+  }
+});
+
+test('code lines, diff viewers, frontmatter, file tree items, and file paths are skipped; diff expand button is localized', () => {
+  // 1. 代码行、代码块、YAML frontmatter、文件树节点与文件相对路径均须跳过，防止 business/custom 等 token 被误翻
+  const skippedSelectors = [
+    '.code-line',
+    '.code-block',
+    '.line-content',
+    '.markdown-frontmatter',
+    '[data-testid="markdown-frontmatter"]',
+    '[data-testid="tab-file-tree-sidebar"] [role="treeitem"]',
+    '[data-testid="file-title-name"] + div:not([data-testid])',
+  ];
+  for (const matchedSelector of skippedSelectors) {
+    for (const token of ['business', 'custom', 'default', 'models', 'context']) {
+      const parentElement = {
+        nodeType: 1,
+        closest(selector) {
+          return selector.includes(matchedSelector) ? this : null;
+        },
+      };
+      const textNode = { nodeType: 3, nodeValue: token, parentElement };
+      assert.equal(context.shouldSkipSubtreeForTest(textNode), true, `${matchedSelector} should skip "${token}"`);
+      context.translateNodeForTest(textNode);
+      assert.equal(textNode.nodeValue, token, `${matchedSelector} must not translate "${token}"`);
+    }
+  }
+
+  // 2. Diff 折叠行展开按钮：["+", count, " more", " ", "line"|"lines"] -> "+<count> 行"，且二次扫描幂等
+  for (const [parts, expected] of [
+    [['+', '15', ' more', ' ', 'lines'], ['+', '15', ' 行', '', '']],
+    [['+', '1', ' more', ' ', 'line'], ['+', '1', ' 行', '', '']],
+  ]) {
+    const childNodes = parts.map((value) => ({ nodeType: 3, nodeValue: value }));
+    const button = {
+      nodeType: 1,
+      tagName: 'BUTTON',
+      childNodes,
+      matches() { return false; },
+      closest() { return null; },
+      getAttribute() { return null; },
+    };
+    for (const n of childNodes) n.parentElement = button;
+    context.translateElementForTest(button);
+    assert.deepEqual(childNodes.map((n) => n.nodeValue), expected);
+    for (const n of childNodes) context.translateNodeForTest(n);
+    assert.deepEqual(childNodes.map((n) => n.nodeValue), expected);
+    context.translateElementForTest(button);
+    assert.deepEqual(childNodes.map((n) => n.nodeValue), expected);
+  }
+});
+
+test('localizes macOS send shortcut without changing key names', () => {
+  const original = 'Press Cmd+Enter to send, Enter for a new line.';
+  const translated = '按 Cmd+Enter 发送，按 Enter 换行。';
+  assert.equal(translate(original), translated);
+  assert.equal(translate(translated), translated);
+  assert.equal(translate('Press Ctrl+Enter to send, Enter for a new line.'), '按 Ctrl+Enter 发送，按 Enter 换行。');
+});
+
+test('split quota percentages keep their suffix on live updates and language toggles (#47)', () => {
+  function quotaRow(value, suffix) {
+    const element = { nodeType: 1, closest() { return null; }, getAttribute() { return null; } };
+    const num = { nodeType: 3, nodeValue: value, parentElement: element };
+    const tail = { nodeType: 3, nodeValue: suffix, parentElement: element, previousSibling: num };
+    num.nextSibling = tail;
+    element.childNodes = [num, tail];
+    return { element, num, tail };
+  }
+  const fresh = quotaRow('100', '% left');
+  // 旧版已清空后缀，且 React 已更新数字；热更新必须保留新的额度。
+  const refreshed = quotaRow('75', '');
+  // 旧版改写后尚未刷新，热更新时还原原始数字。
+  const legacy = quotaRow('剩余 100%', '');
+  const unrelated = quotaRow('Other', '% left');
+  const rows = [fresh, refreshed, legacy, unrelated];
+  const nodes = rows.flatMap(({ element, num, tail }) => [element, num, tail]);
+  const document = {
+    nodeType: 9, readyState: 'loading', documentElement: { lang: 'en' }, body: {},
+    querySelectorAll() { return []; },
+    createTreeWalker(root) {
+      const children = root === this ? nodes : root.childNodes ?? [];
+      let i = 0;
+      return { nextNode: () => children[i++] ?? null };
+    },
+  };
+  const window = {
+    addEventListener() {}, removeEventListener() {}, location: { pathname: '/', href: 'http://127.0.0.1/' },
+    __antigravityZhPatchInstalled: true, __observedDocument: document, __antigravityZhPatchFingerprint: 'old',
+    __antigravityZhOriginals: { texts: new WeakMap(), attrs: new WeakMap() },
+  };
+  const originals = window.__antigravityZhOriginals.texts;
+  for (const row of [refreshed, legacy]) {
+    originals.set(row.num, { orig: '100', zh: '剩余 100%' });
+    originals.set(row.tail, { orig: '% left', zh: '' });
+  }
+  let mutate;
+  class FakeMutationObserver {
+    constructor(callback) { mutate = callback; }
+    observe() {}
+    disconnect() {}
+  }
+  const pending = [];
+  const ctx = {
+    window, document, MutationObserver: FakeMutationObserver,
+    Node: { ELEMENT_NODE: 1, TEXT_NODE: 3, DOCUMENT_NODE: 9 }, NodeFilter: { SHOW_TEXT: 4, SHOW_ELEMENT: 1 },
+    setTimeout(fn) { pending.push(fn); return pending.length; }, clearTimeout() {},
+  };
+  vm.createContext(ctx);
+  vm.runInContext(source.replace('  function run() {', '  globalThis.runForTest = run;\n  function run() {').replace('    mountToggleUI();', ''), ctx);
+  ctx.runForTest();
+  const flush = () => { for (const fn of pending.splice(0)) fn(); };
+  const verify = (row, value, suffix = '% 可用') => {
+    assert.equal(row.num.nodeValue, value);
+    assert.equal(row.tail.nodeValue, suffix);
+    assert.equal(originals.has(row.num), false, '数字由应用更新，不应被汉化脚本记录或改写');
+  };
+  verify(fresh, '100');
+  verify(refreshed, '75');
+  verify(legacy, '100');
+  assert.equal(unrelated.tail.nodeValue, '% left');
+  for (const value of ['75', '69', '0', '98.5', '100']) {
+    fresh.num.nodeValue = value;
+    // 模拟真实 React 行为：刷新时仅数字节点产生 characterData 事件。
+    mutate([{ type: 'characterData', target: fresh.num }]);
+    flush();
+    verify(fresh, value);
+    mutate([{ type: 'characterData', target: fresh.tail }]);
+    flush();
+    verify(fresh, value);
+  }
+  fresh.tail.nodeValue = '% left';
+  mutate([{ type: 'characterData', target: fresh.tail }]);
+  flush();
+  verify(fresh, '100');
+  window.__antigravityZhSetLang('en');
+  verify(fresh, '100', '% left');
+  verify(refreshed, '75', '% left');
+  verify(legacy, '100', '% left');
+  fresh.num.nodeValue = '69';
+  window.__antigravityZhSetLang('zh');
+  verify(fresh, '69');
+  verify(refreshed, '75');
+  verify(legacy, '100');
+});
+
+test('quota credits and model-group hints keep their variables intact', () => {
+  assert.equal(translate('Available AI credits: 0'), '可用 AI 积分：0');
+  assert.equal(translate('Available AI credits: 1,250'), '可用 AI 积分：1,250');
+  const group = 'Models within this group: Gemini 4 Neon, Gemini 4 Carbon, Orchestrator (Neon), Gemini 3.8 Flash';
+  const translated = '本组包含的模型：Gemini 4 Neon、Gemini 4 Carbon、Orchestrator (Neon)、Gemini 3.8 Flash';
+  assert.equal(translate(group), translated);
+  assert.equal(translate(translated), translated, '二次翻译必须幂等');
+});
+
+test('2.36.0 floating composer statuses and prepaid wallet notice are localized', () => {
+  for (const [input, expected] of [
+    ['Conversation input', '对话输入框'],
+    ['Unread message', '未读消息'],
+    ['Canceling', '正在取消'],
+    ['Question waiting', '等待回答问题'],
+    ['Subagent needs approval', '子智能体需要批准'],
+    ['Action required', '需要操作'],
+    ['1 task running', '1 个任务正在运行'],
+    ['3 tasks running', '3 个任务正在运行'],
+    ['Organization prepaid wallet is empty', '组织预付余额已耗尽'],
+    ['Your organization has run out of Antigravity funds. Prompt generation is paused until your administrator adds funds.',
+      '你的组织已用完 Antigravity 资金。在管理员充值前，将暂停生成回复。'],
+  ]) {
+    assert.equal(translate(input), expected);
+    assert.equal(translate(expected), expected);
+  }
+});
+
+test('2.36.0 floating composer translates its placeholder without translating drafts', () => {
+  context.Node = { ELEMENT_NODE: 1, TEXT_NODE: 3, DOCUMENT_NODE: 9 };
+  const triggerSelector = '[data-testid="aux-pane-floating-composer-trigger"] > span.';
+  function preview(text, isDraft) {
+    const node = { nodeType: 3, nodeValue: text };
+    const span = {
+      nodeType: 1,
+      childNodes: [node],
+      isDraft,
+      matches(selector) { return selector === triggerSelector + (this.isDraft ? 'opacity-90' : 'opacity-60'); },
+      closest(selector) { return this.matches(selector) ? this : null; },
+      getAttribute() { return null; },
+    };
+    node.parentElement = span;
+    return { span, node };
+  }
+
+  const { node, span } = preview('Ask anything', false);
+  context.translateNodeForTest(node);
+  assert.equal(node.nodeValue, '想问什么都可以');
+  node.__zh_patched = false;
+  context.translateNodeForTest(node);
+  assert.equal(node.nodeValue, '想问什么都可以');
+
+  // React 可复用同一节点：草稿恰好等于英文占位时，也必须还原原文。
+  span.isDraft = true;
+  context.translateElementForTest(span);
+  context.translateNodeForTest(node);
+  assert.equal(node.nodeValue, 'Ask anything');
+
+  span.isDraft = false;
+  context.translateNodeForTest(node);
+  assert.equal(node.nodeValue, '想问什么都可以');
+  span.isDraft = true;
+  node.nodeValue = '3 tasks running';
+  context.translateElementForTest(span);
+  context.translateNodeForTest(node);
+  assert.equal(node.nodeValue, '3 tasks running');
+
+  for (const draft of ['Ask anything', 'Canceling', '3 tasks running', 'New Conversation', '想问什么都可以', 'C:\\Users\\10 files']) {
+    const { node: draftNode, span: draftSpan } = preview(draft, true);
+    context.translateElementForTest(draftSpan);
+    context.translateNodeForTest(draftNode);
+    assert.equal(draftNode.nodeValue, draft);
+  }
+  assert.equal(translate('Ask anything'), 'Ask anything', 'only the floating placeholder receives this translation');
+});
+
+test('2.36.0 floating composer badges preserve counts and its status buttons have localized accessible labels', () => {
+  context.Node = { ELEMENT_NODE: 1, TEXT_NODE: 3, DOCUMENT_NODE: 9 };
+  for (const [testId, number, suffix, expected] of [
+    ['aux-pane-floating-composer-comment-badge', '1', ' Comment', ' 条评论'],
+    ['aux-pane-floating-composer-comment-badge', '5', ' Comments', ' 条评论'],
+    ['aux-pane-floating-composer-attachment-badge', '3', ' Attached', ' 个附件'],
+  ]) {
+    const parent = {
+      nodeType: 1,
+      closest(selector) { return selector === `[data-testid="${testId}"]` ? this : null; },
+      getAttribute() { return null; },
+    };
+    const nodes = [number, suffix].map(nodeValue => ({ nodeType: 3, nodeValue, parentElement: parent }));
+    for (const node of nodes) context.translateNodeForTest(node);
+    assert.deepEqual(nodes.map(node => node.nodeValue), [number, expected]);
+    for (const node of nodes) {
+      node.__zh_patched = false;
+      context.translateNodeForTest(node);
+    }
+    assert.deepEqual(nodes.map(node => node.nodeValue), [number, expected]);
+  }
+
+  for (const [status, expected] of [
+    ['Unread message', '未读消息'],
+    ['Canceling', '正在取消'],
+    ['3 tasks running', '3 个任务正在运行'],
+    ['Working', '正在工作'],
+    ['mcp_tool.example', 'mcp_tool.example'],
+  ]) {
+    const attrs = new Map([['aria-label', `${status} — restore split view`], ['title', status]]);
+    const button = {
+      nodeType: 1,
+      childNodes: [],
+      closest() { return null; },
+      getAttribute(name) { return attrs.get(name) ?? null; },
+      setAttribute(name, value) { attrs.set(name, value); },
+    };
+    context.translateElementForTest(button);
+    assert.equal(attrs.get('aria-label'), `恢复分屏视图：${expected}`);
+    assert.equal(attrs.get('title'), expected);
+    context.translateElementForTest(button);
+    assert.equal(attrs.get('aria-label'), `恢复分屏视图：${expected}`);
+    assert.equal(attrs.get('title'), expected);
+  }
+});
+
+test('rendered replies, thinking and document previews preserve content through updates and language toggles', () => {
+  // 构造对话、思考、侧边提问和文件预览中的 Markdown 渲染结构。
+  const doc = { nodeType: 9, readyState: 'loading', documentElement: { lang: 'en' }, childNodes: [] };
+  function element(parent, selectors = [], attrs = {}, tagName = 'DIV') {
+    const node = {
+      nodeType: 1, tagName, childNodes: [], parentElement: parent.nodeType === 1 ? parent : null,
+      selectors: new Set(selectors), attrs: new Map(Object.entries(attrs)),
+      matches(selector) {
+        if (selector === '[data-print-root] [data-markdown-root]') {
+          return this.attrs.has('data-markdown-root') && !!this.parentElement?.closest('[data-print-root]');
+        }
+        if (selector === '[data-print-root]') return this.attrs.has('data-print-root');
+        return this.selectors.has(selector);
+      },
+      closest(selector) {
+        const alternatives = selector.split(',').map(s => s.trim());
+        for (let current = this; current; current = current.parentElement) {
+          if (alternatives.some(s => current.matches(s))) return current;
+        }
+        return null;
+      },
+      getAttribute(name) { return this.attrs.get(name) ?? null; },
+      setAttribute(name, value) { this.attrs.set(name, value); },
+    };
+    parent.childNodes.push(node);
+    return node;
+  }
+  function text(parentElement, nodeValue) {
+    const node = { nodeType: 3, nodeValue, parentElement };
+    parentElement.childNodes.push(node);
+    return node;
+  }
+  doc.querySelectorAll = () => [];
+  doc.createTreeWalker = root => {
+    const descendants = [];
+    function visit(node) {
+      for (const child of node.childNodes ?? []) { descendants.push(child); visit(child); }
+    }
+    visit(root);
+    let index = 0;
+    return { nextNode: () => descendants[index++] ?? null };
+  };
+  const response = element(doc);
+  const markdown = element(response, ['[data-testid="agent-response"] [data-markdown-root]']);
+  const heading = text(element(markdown, [], {}, 'H2'), '智能体');
+  const paragraph = text(element(markdown, [], {}, 'P'), 'Configure AI models and view your quota.');
+  const changedByApp = text(element(markdown, [], {}, 'P'), 'New Conversation');
+  const link = element(markdown, ['[role="button"]'], { title: '设置', href: 'https://example.test/Settings' }, 'A');
+  const linkText = text(link, 'Open File');
+  const tableControl = element(markdown, ['[data-testid="markdown-table-menu"]'], { 'aria-label': 'Table options' }, 'BUTTON');
+  const codeControl = element(markdown, ['[data-testid="code-block-preview-toggle"]']);
+  const codePreview = text(element(codeControl), 'Preview');
+  const thinking = element(response, ['[data-testid="agent-response"] .cursor-edit.group.relative.text-secondary-foreground.pl-2']);
+  const thought = text(element(thinking), 'I should inspect the menu. Configure AI models and view your quota.');
+  const thoughtHeader = text(element(response), 'Thought for 21s');
+  const copyButton = text(element(response), 'Copy');
+  const taskStatus = text(element(response), '3 tasks running');
+  const remoteReply = text(element(doc, ['[data-bubble-side="agent"] [data-markdown-root]']), 'Agent');
+  const sideReply = text(element(doc, ['[data-testid="side-question-answer"] [data-markdown-root]']), 'New Conversation');
+  const sideUser = text(element(doc, ['[data-testid="side-question-followup-user"]']), 'Settings');
+  const ordinaryUI = text(element(doc), 'Agent');
+  const lateMarkdown = element(response);
+  const lateText = text(lateMarkdown, 'New Conversation');
+  const preview = element(doc, [], { 'data-print-root': 'file:///workspace/docs/review.md' });
+  const previewBody = element(preview, [], { 'data-markdown-root': '' });
+  const fileHeading = text(element(previewBody, [], {}, 'H1'), '使用');
+  const fileCell = text(element(previewBody, [], {}, 'TD'), 'Read');
+  const fileLink = element(previewBody, [], { title: '读取', href: '#user-content-read' }, 'A');
+  const fileLinkText = text(fileLink, 'Settings');
+  const fileImage = element(previewBody, [], { alt: 'Open File' }, 'IMG');
+  const fileToolbar = text(element(preview, [], {}, 'BUTTON'), 'Copy');
+  const fileTableControl = element(previewBody, ['[data-testid="markdown-table-menu"]'], { 'aria-label': 'Table options' }, 'BUTTON');
+  const latePreview = element(doc);
+  const lateFileBody = element(latePreview, [], { 'data-markdown-root': '' });
+  const lateFileText = text(element(lateFileBody), 'Read');
+  const notification = element(doc, ['[data-testid="toast-notification"]']);
+  const notificationText = text(element(notification, [], { 'data-markdown-root': '' }), 'Settings');
+
+  const window = {
+    addEventListener() {}, removeEventListener() {}, location: { pathname: '/', href: 'http://127.0.0.1/' },
+    __antigravityZhPatchInstalled: true, __observedDocument: doc, __antigravityZhPatchFingerprint: 'old',
+    __antigravityZhOriginals: { texts: new WeakMap(), attrs: new WeakMap() },
+  };
+  const originals = window.__antigravityZhOriginals;
+  originals.texts.set(heading, { orig: 'Agent', zh: '智能体' });
+  originals.texts.set(changedByApp, { orig: 'Settings', zh: '设置' });
+  originals.attrs.set(link, new Map([['title', { orig: 'Settings', zh: '设置' }]]));
+  originals.texts.set(fileHeading, { orig: 'Use', zh: '使用' });
+  originals.attrs.set(fileLink, new Map([['title', { orig: 'Read', zh: '读取' }]]));
+  let observe, trigger;
+  class FakeMutationObserver {
+    constructor(callback) { trigger = callback; }
+    observe(_target, options) { observe = options; }
+    disconnect() {}
+  }
+  const queue = [];
+  const ctx = {
+    window, document: doc, MutationObserver: FakeMutationObserver,
+    Node: { ELEMENT_NODE: 1, TEXT_NODE: 3, DOCUMENT_NODE: 9 }, NodeFilter: { SHOW_TEXT: 4, SHOW_ELEMENT: 1 },
+    setTimeout(fn) { queue.push(fn); return queue.length; }, clearTimeout() {},
+  };
+  vm.createContext(ctx);
+  const instrumented = source.replace('  function run() {', '  globalThis.runForTest = run;\n  function run() {').replace('    mountToggleUI();', '');
+  vm.runInContext(instrumented, ctx);
+  ctx.runForTest();
+  const flush = () => { for (const fn of queue.splice(0)) fn(); };
+  function assertContent() {
+    assert.equal(heading.nodeValue, 'Agent');
+    assert.equal(paragraph.nodeValue, 'Configure AI models and view your quota.');
+    assert.equal(changedByApp.nodeValue, 'New Conversation', 'keep application updates');
+    assert.equal(link.getAttribute('title'), 'Settings');
+    assert.equal(link.getAttribute('href'), 'https://example.test/Settings');
+    assert.equal(linkText.nodeValue, 'Open File');
+    assert.equal(thought.nodeValue, 'I should inspect the menu. Configure AI models and view your quota.');
+    assert.equal(remoteReply.nodeValue, 'Agent');
+    assert.equal(sideReply.nodeValue, 'New Conversation');
+    assert.equal(sideUser.nodeValue, 'Settings');
+    assert.equal(fileHeading.nodeValue, 'Use');
+    assert.equal(fileCell.nodeValue, 'Read');
+    assert.equal(fileLink.getAttribute('title'), 'Read');
+    assert.equal(fileLink.getAttribute('href'), '#user-content-read');
+    assert.equal(fileLinkText.nodeValue, 'Settings');
+    assert.equal(fileImage.getAttribute('alt'), 'Open File');
+  }
+  function assertLocalizedControls() {
+    assert.equal(thoughtHeader.nodeValue, '已思考 21 秒');
+    assert.equal(copyButton.nodeValue, '复制');
+    assert.equal(taskStatus.nodeValue, '3 个任务正在运行');
+    assert.equal(ordinaryUI.nodeValue, '智能体');
+    assert.equal(tableControl.getAttribute('aria-label'), '表格选项');
+    assert.equal(codePreview.nodeValue, '预览');
+    assert.equal(fileToolbar.nodeValue, '复制');
+    assert.equal(fileTableControl.getAttribute('aria-label'), '表格选项');
+    assert.equal(notificationText.nodeValue, '设置');
+  }
+  assertContent();
+  assertLocalizedControls();
+  // 容器身份延迟到达时，已改写的正文也应恢复。
+  assert.equal(lateText.nodeValue, '新建对话');
+  assert.ok(observe.attributeFilter.includes('data-markdown-root'));
+  assert.ok(observe.attributeFilter.includes('data-bubble-side'));
+  lateMarkdown.selectors.add('[data-testid="agent-response"] [data-markdown-root]');
+  trigger([{ type: 'attributes', target: lateMarkdown, attributeName: 'data-markdown-root' }]);
+  flush();
+  assert.equal(lateText.nodeValue, 'New Conversation');
+  assert.equal(lateFileText.nodeValue, '读取');
+  assert.ok(observe.attributeFilter.includes('data-print-root'));
+  latePreview.setAttribute('data-print-root', 'file:///workspace/docs/readme.md');
+  trigger([{ type: 'attributes', target: latePreview, attributeName: 'data-print-root' }]);
+  flush();
+  assert.equal(lateFileText.nodeValue, 'Read');
+
+  window.__antigravityZhSetLang('en');
+  assertContent();
+  assert.equal(tableControl.getAttribute('aria-label'), 'Table options');
+  assert.equal(thoughtHeader.nodeValue, 'Thought for 21s');
+  assert.equal(fileTableControl.getAttribute('aria-label'), 'Table options');
+  window.__antigravityZhSetLang('zh');
+  assertContent();
+  assertLocalizedControls();
+
+  const streamed = text(markdown, 'Agent');
+  trigger([{ type: 'childList', target: markdown, addedNodes: [streamed] }]);
+  flush();
+  assert.equal(streamed.nodeValue, 'Agent');
+  streamed.nodeValue = 'Choose which key sends a message in the chat composer.';
+  trigger([{ type: 'characterData', target: streamed }]);
+  flush();
+  assert.equal(streamed.nodeValue, 'Choose which key sends a message in the chat composer.');
+  assert.equal(originals.texts.has(streamed), false);
+  fileCell.nodeValue = 'New Conversation';
+  trigger([{ type: 'characterData', target: fileCell }]);
+  flush();
+  assert.equal(fileCell.nodeValue, 'New Conversation');
+  assert.equal(originals.texts.has(fileCell), false);
+  assertLocalizedControls();
+});
+
+
+test('dual entry switches between floating and titlebar, recovers from host DOM changes, and persists explicit preference', async () => {
+  const store = new Map([
+    ['antigravityHansLang', 'en'],
+    ['antigravityHansEnglishLabels', '1'],
+    ['antigravityHansTogglePos', JSON.stringify({ left: 120, top: 200 })],
+  ]);
+
+  let observerCallback;
+  let observedAttributes;
+  let entrySync;
+  let geometryChecks = 0;
+  let geometryValid = true;
+  const mutations = [];
+  function recordMutation(target, type, details) {
+    if (observerCallback && target.isConnected &&
+        (type !== 'attributes' || observedAttributes.includes(details.attributeName))) {
+      mutations.push({ target, type, ...details });
+    }
+  }
+
+  function makeEl(tag = 'div', rect = { left: 0, top: 0, width: 100, height: 28, right: 100, bottom: 28 }) {
+    const attrs = new Map();
+    const listeners = new Map();
+    const el = {
+      tagName: tag.toUpperCase(),
+      nodeType: 1,
+      className: '',
+      style: {
+        setProperty(k, v) { this[k] = v; },
+      },
+      children: [],
+      childNodes: [],
+      parentElement: null,
+      isConnected: false,
+      _rect: rect,
+      _text: '',
+      get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); },
+      set textContent(v) {
+        this._text = String(v);
+        recordMutation(this, 'childList', { addedNodes: [{ nodeType: 3 }], removedNodes: [] });
+      },
+      get firstElementChild() { return this.children[0] ?? null; },
+      get lastElementChild() { return this.children[this.children.length - 1] ?? null; },
+      setAttribute(k, v) {
+        attrs.set(k, String(v));
+        recordMutation(this, 'attributes', { attributeName: k });
+      },
+      getAttribute(k) { return attrs.get(k) ?? null; },
+      hasAttribute(k) { return attrs.has(k); },
+      removeAttribute(k) {
+        attrs.delete(k);
+        recordMutation(this, 'attributes', { attributeName: k });
+      },
+      append(...items) {
+        const setConn = (n, v) => { n.isConnected = v; for (const c of n.children || []) setConn(c, v); };
+        for (const item of items) {
+          if (typeof item === 'string') continue;
+          item.parentElement = this;
+          setConn(item, this.isConnected);
+          this.children.push(item);
+          this.childNodes.push(item);
+          recordMutation(this, 'childList', { addedNodes: [item], removedNodes: [] });
+        }
+      },
+      appendChild(item) { this.append(item); return item; },
+      insertBefore(item, ref) {
+        if (ref && ref.parentElement !== this) throw new Error('NotFoundError');
+        const setConn = (n, v) => { n.isConnected = v; for (const c of n.children || []) setConn(c, v); };
+        item.parentElement = this;
+        setConn(item, this.isConnected);
+        const idx = ref ? this.children.indexOf(ref) : -1;
+        if (idx >= 0) this.children.splice(idx, 0, item);
+        else this.children.push(item);
+        recordMutation(this, 'childList', { addedNodes: [item], removedNodes: [] });
+        return item;
+      },
+      remove() {
+        if (this.parentElement) {
+          recordMutation(this.parentElement, 'childList', { addedNodes: [], removedNodes: [this] });
+          this.parentElement.children = this.parentElement.children.filter((c) => c !== this);
+          this.parentElement = null;
+        }
+        const disconnect = (node) => {
+          node.isConnected = false;
+          for (const child of node.children) disconnect(child);
+        };
+        disconnect(this);
+      },
+      contains(target) {
+        if (target === this) return true;
+        return this.children.some((c) => c.contains?.(target));
+      },
+      closest(sel) {
+        const attrName = sel.startsWith('[') && sel.endsWith(']') ? sel.slice(1, -1) : null;
+        if (attrName && attrs.has(attrName)) return this;
+        if (sel.includes('[data-agy-hans-ui]') && attrs.has('data-agy-hans-ui')) return this;
+        return this.parentElement?.closest?.(sel) ?? null;
+      },
+      querySelector(sel) {
+        for (const c of this.children) {
+          if (sel.includes('justify-end') && c.className.includes('justify-end')) return c;
+          const classes = c.className.split(' ');
+          if (sel === '.flex.items-center' && classes.includes('flex') && classes.includes('items-center')) return c;
+          const found = c.querySelector?.(sel);
+          if (found) return found;
+        }
+        return null;
+      },
+      querySelectorAll(sel) {
+        const res = [];
+        if (sel.includes('titlebar') && this.className.includes('titlebar')) res.push(this);
+        for (const c of this.children) res.push(...(c.querySelectorAll?.(sel) ?? []));
+        return res;
+      },
+      getBoundingClientRect() {
+        if (this.tagName === 'BUTTON' && this.hasAttribute('data-hans-titlebar')) {
+          geometryChecks++;
+          if (geometryValid) return { left: 911, top: 6, width: 28, height: 28, right: 939, bottom: 34 };
+          return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 };
+        }
+        return typeof this._rect === 'function' ? this._rect() : this._rect;
+      },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      removeEventListener(type, fn) {
+        const arr = listeners.get(type);
+        if (arr) listeners.set(type, arr.filter((f) => f !== fn));
+      },
+      dispatch(type, event = {}) {
+        event.target ??= this;
+        event.preventDefault ??= () => {};
+        event.stopPropagation ??= () => {};
+        for (const fn of [...(listeners.get(type) ?? [])]) fn(event);
+      },
+      focus() { doc.activeElement = this; },
+    };
+    return el;
+  }
+
+  let viewportWidth = 1067;
+  let titlebarVisible = true;
+  let hostActionsVisible = true;
+  const body = makeEl('body', { left: 0, top: 0, width: 1080, height: 760, right: 1080, bottom: 760 });
+  body.isConnected = true;
+  const titlebar = makeEl('div', () => (titlebarVisible ? { left: 250, top: 0, width: viewportWidth - 250, height: 40, right: viewportWidth, bottom: 40 } : { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 }));
+  titlebar.className = 'flex w-full min-w-0 select-none items-center justify-between overflow-hidden @container/titlebar';
+  const leftGroup = makeEl('div', { left: 257, top: 20, width: 8, height: 0, right: 265, bottom: 20 });
+  const middle = makeEl('div', { left: 265, top: 18, width: 610, height: 4, right: 875, bottom: 22 });
+  const rightGroup = makeEl('div', () => {
+    if (hostActionsVisible || actionGroup.children.length) {
+      return { left: viewportWidth - 192, top: 6, width: 192, height: 28, right: viewportWidth, bottom: 34 };
+    }
+    return { left: viewportWidth - 8, top: 20, width: 8, height: 0, right: viewportWidth, bottom: 20 };
+  });
+  rightGroup.className = 'flex items-center justify-end shrink-0';
+  const actionGroup = makeEl('div', () => ({ left: viewportWidth - 192, top: 6, width: 184, height: 28, right: viewportWidth - 8, bottom: 34 }));
+  actionGroup.className = 'flex items-center gap-1';
+  rightGroup.appendChild(actionGroup);
+  titlebar.append(leftGroup, middle, rightGroup);
+
+  const docListeners = new Map();
+  const doc = {
+    nodeType: 9,
+    readyState: 'complete',
+    body,
+    activeElement: null,
+    documentElement: { lang: 'en' },
+    createElement: (tag) => makeEl(tag),
+    querySelectorAll: (sel) => body.querySelectorAll(sel),
+    createTreeWalker: () => ({ nextNode: () => null }),
+    addEventListener(type, fn) {
+      if (!docListeners.has(type)) docListeners.set(type, []);
+      docListeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const arr = docListeners.get(type);
+      if (arr) docListeners.set(type, arr.filter((f) => f !== fn));
+    },
+    dispatch(type, event = {}) {
+      event.preventDefault ??= () => {};
+      event.stopPropagation ??= () => {};
+      for (const fn of [...(docListeners.get(type) ?? [])]) fn(event);
+    },
+  };
+
+  const winListeners = new Map();
+  const bridgeCalls = [];
+  const win = {
+    get innerWidth() { return viewportWidth; },
+    innerHeight: 760,
+    location: { pathname: '/', href: 'https://127.0.0.1:58321/' },
+    localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
+    getComputedStyle: () => ({ display: 'flex', visibility: 'visible', opacity: '1' }),
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, []);
+      winListeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const arr = winListeners.get(type);
+      if (arr) winListeners.set(type, arr.filter((f) => f !== fn));
+    },
+    dispatch(type, event = {}) {
+      for (const fn of [...(winListeners.get(type) ?? [])]) fn(event);
+    },
+  };
+  win.top = win;
+
+  class MockMutationObserver {
+    constructor(callback) { this.callback = callback; }
+    observe(_document, options) {
+      observerCallback = this.callback;
+      observedAttributes = options.attributeFilter;
+    }
+    disconnect() { observerCallback = null; }
+  }
+
+  function dispatchDomChanges() {
+    for (let cycles = 0; mutations.length || entrySync; cycles++) {
+      assert.ok(cycles < 8, 'own DOM writes must not keep the mutation queue alive');
+      if (mutations.length) observerCallback(mutations.splice(0));
+      else {
+        const sync = entrySync;
+        entrySync = null;
+        sync();
+      }
+    }
+  }
+
+  const ctx = {
+    window: win,
+    document: doc,
+    Node: { ELEMENT_NODE: 1, TEXT_NODE: 3, DOCUMENT_NODE: 9 },
+    NodeFilter: { SHOW_TEXT: 4, SHOW_ELEMENT: 1 },
+    MutationObserver: MockMutationObserver,
+    CustomEvent: class { constructor(type) { this.type = type; } },
+    setTimeout(fn, ms) {
+      if (ms !== 50) return setTimeout(fn, ms);
+      assert.ok(!entrySync, 'host mutations should queue at most one entry sync');
+      entrySync = fn;
+      return fn;
+    },
+    clearTimeout(timer) {
+      if (timer === entrySync) entrySync = undefined;
+      else clearTimeout(timer);
+    },
+    setInterval: () => 1,
+    clearInterval: () => {},
+  };
+  vm.createContext(ctx);
+  const instrumentedSource = source.replace(
+    '  function run() {',
+    '  globalThis.testHooks = { setEntryPos, getEntryState: () => ({ entryPos, activeEntryMode, fallbackActive, lang, englishLabels, toggleButton, titlebarButton }), openOptionsMenu, exitAndRestore };\n  function run() {',
+  );
+  vm.runInContext(instrumentedSource, ctx);
+
+  // The first screen can precede the title bar. Overlay changes must settle by themselves.
+  dispatchDomChanges();
+  let state = ctx.testHooks.getEntryState();
+  assert.equal(state.activeEntryMode, 'floating');
+  assert.equal(state.fallbackActive, true);
+  assert.equal(store.has('antigravityHansEntryPos'), false);
+
+  // A host insertion can expose an anchor before its layout admits the button.
+  geometryValid = false;
+  body.appendChild(titlebar);
+  dispatchDomChanges();
+  assert.equal(geometryChecks, 1, 'a failed mount must not retry from its own insertion or removal');
+  assert.equal(ctx.testHooks.getEntryState().activeEntryMode, 'floating');
+
+  geometryValid = true;
+  rightGroup.setAttribute('class', 'ready');
+  dispatchDomChanges();
+  state = ctx.testHooks.getEntryState();
+  assert.equal(state.entryPos, 'titlebar');
+  assert.equal(state.activeEntryMode, 'titlebar');
+  assert.ok(state.titlebarButton && !state.toggleButton, '默认仅显示标题栏入口');
+  assert.equal(state.titlebarButton.textContent, '');
+  assert.equal(state.titlebarButton.firstElementChild?.tagName, 'SVG');
+  assert.equal(state.titlebarButton.firstElementChild?.getAttribute('viewBox'), '0 -960 960 960');
+  assert.equal(state.titlebarButton.style.width, '28px');
+  assert.equal(state.titlebarButton.style.height, '28px');
+  assert.equal(state.titlebarButton.style.border, 'none');
+  assert.equal(state.titlebarButton.style.borderRadius, '8px');
+  assert.equal(store.has('antigravityHansEntryPos'), false, '默认入口不写入用户偏好');
+  assert.equal(state.lang, 'en');
+  assert.equal(state.englishLabels, true);
+  assert.equal(bridgeCalls.length, 0, '启动时不得自动查询更新');
+  const firstTitlebarButton = state.titlebarButton;
+  firstTitlebarButton.remove();
+  dispatchDomChanges();
+  assert.ok(ctx.testHooks.getEntryState().titlebarButton.isConnected);
+  assert.notEqual(ctx.testHooks.getEntryState().titlebarButton, firstTitlebarButton);
+
+  titlebar.remove();
+  dispatchDomChanges();
+  assert.equal(ctx.testHooks.getEntryState().activeEntryMode, 'floating');
+  body.appendChild(titlebar);
+  dispatchDomChanges();
+  assert.equal(ctx.testHooks.getEntryState().activeEntryMode, 'titlebar');
+
+  // 2. 主动切换圆钮后保留拖动位置，切回标题栏后只显示一个入口
+  ctx.testHooks.setEntryPos('floating');
+  state = ctx.testHooks.getEntryState();
+  assert.equal(store.get('antigravityHansEntryPos'), 'floating');
+  assert.equal(state.activeEntryMode, 'floating');
+  assert.ok(state.toggleButton && !state.titlebarButton);
+  assert.equal(state.toggleButton.textContent, 'EN', 'floating badge identifies the active language');
+  assert.equal(state.toggleButton.style.left, '120px');
+  assert.equal(state.toggleButton.style.top, '200px');
+
+  // Plugin details can have an empty host action group until Hans adds its button.
+  hostActionsVisible = false;
+  ctx.testHooks.setEntryPos('titlebar');
+  state = ctx.testHooks.getEntryState();
+  assert.equal(state.activeEntryMode, 'titlebar', 'the empty desktop action group should accept the titlebar button');
+  assert.equal(state.fallbackActive, false);
+  assert.equal(state.titlebarButton.parentElement, actionGroup);
+  assert.equal(state.toggleButton, null);
+
+  ctx.testHooks.setEntryPos('floating');
+  store.delete('antigravityHansEntryPos');
+  win.dispatch('storage', { key: 'antigravityHansEntryPos', newValue: null });
+  assert.equal(ctx.testHooks.getEntryState().activeEntryMode, 'titlebar', '清除偏好后恢复默认入口');
+
+  ctx.testHooks.setEntryPos('titlebar');
+  state = ctx.testHooks.getEntryState();
+  assert.equal(store.get('antigravityHansEntryPos'), 'titlebar');
+  assert.equal(state.activeEntryMode, 'titlebar');
+  assert.ok(state.titlebarButton && !state.toggleButton, '任一时刻仅显示一个入口');
+  assert.equal(state.titlebarButton.textContent, '');
+  assert.equal(state.titlebarButton.firstElementChild?.tagName, 'SVG');
+  assert.equal(store.get('antigravityHansTogglePos'), JSON.stringify({ left: 120, top: 200 }));
+
+  // 3. 键盘激活标题栏菜单，Escape 关闭并焦点回归
+  state.titlebarButton.dispatch('keydown', { key: 'Enter' });
+  assert.equal(state.titlebarButton.getAttribute('aria-expanded'), 'true');
+  const keyboardMenu = body.children.find((el) => el.getAttribute('role') === 'menu');
+  const languageGroup = keyboardMenu.children.find((el) => el.getAttribute('aria-label') === '界面语言');
+  const [chinese, english] = languageGroup.children.filter((el) => el.getAttribute('role') === 'menuitemradio');
+  assert.equal(chinese.getAttribute('aria-checked'), 'false');
+  assert.equal(chinese.lastElementChild.getAttribute('data-checked'), 'false');
+  assert.equal(chinese.lastElementChild.style.opacity, '0');
+  assert.equal(english.getAttribute('aria-checked'), 'true');
+  assert.equal(english.lastElementChild.getAttribute('data-checked'), 'true');
+  assert.equal(english.lastElementChild.style.opacity, '1');
+  assert.equal(english.lastElementChild.firstElementChild?.tagName, 'SVG');
+  const englishLabelsRow = keyboardMenu.children.find((el) => el.getAttribute('role') === 'menuitemcheckbox');
+  assert.equal(englishLabelsRow?.getAttribute('aria-checked'), 'true');
+  assert.equal(englishLabelsRow?.lastElementChild?.getAttribute('data-checked'), 'true');
+  assert.equal(doc.activeElement, english, 'opening by keyboard focuses the active language');
+  doc.dispatch('keydown', { key: 'Escape' });
+  assert.equal(state.titlebarButton.getAttribute('aria-expanded'), 'false');
+  assert.equal(doc.activeElement, state.titlebarButton, 'Escape 关闭后焦点应回归标题栏按钮');
+
+  // 4. 窄窗口回退到圆钮，不改写用户偏好；恢复宽度后自动回到标题栏
+  viewportWidth = 520;
+  win.dispatch('resize');
+  state = ctx.testHooks.getEntryState();
+  assert.equal(state.activeEntryMode, 'floating', '窄窗口应自动退回圆钮');
+  assert.equal(state.fallbackActive, true);
+  assert.equal(store.get('antigravityHansEntryPos'), 'titlebar', '回退不得覆盖用户偏好');
+  assert.ok(state.toggleButton && !state.titlebarButton);
+
+  viewportWidth = 1067;
+  win.dispatch('resize');
+  state = ctx.testHooks.getEntryState();
+  assert.equal(state.activeEntryMode, 'titlebar', '窗口恢复宽度后应自动回到标题栏');
+  assert.equal(state.fallbackActive, false);
+
+  // 5. 标题栏工具栏消失时回退，切回悬浮圆钮可立即持久化
+  titlebarVisible = false;
+  titlebar.setAttribute('class', 'hidden');
+  dispatchDomChanges();
+  assert.equal(ctx.testHooks.getEntryState().activeEntryMode, 'floating');
+  ctx.testHooks.setEntryPos('floating');
+  assert.equal(store.get('antigravityHansEntryPos'), 'floating');
+  titlebarVisible = true;
+  win.dispatch('resize');
+  assert.equal(ctx.testHooks.getEntryState().activeEntryMode, 'floating', '用户选中的圆钮优先于可用的标题栏');
+
+  // 6. 静态模式（无桥接）下取消卸载与退出不产生副作用
+  state = ctx.testHooks.getEntryState();
+  ctx.testHooks.openOptionsMenu(state.toggleButton);
+  const menu = body.children.find((c) => c.getAttribute?.('role') === 'menu');
+  assert.ok(menu, '应打开共用菜单');
+  const aboutItem = menu.children.find((c) => c.textContent === '关于 Antigravity-Hans');
+  assert.ok(aboutItem);
+  aboutItem.dispatch('click');
+  const dialog = body.children.find((c) => c.children?.some((x) => x.getAttribute?.('role') === 'dialog'));
+  assert.ok(dialog, '应打开关于对话框');
+
+  // A late bridge must save an earlier click, and a later click must be written last.
+  win.__antigravityHansEntryPos = 'titlebar';
+  win.__antigravityHansBridgeAvailable = true;
+  win.__antigravityHansBridge = (request) => bridgeCalls.push(JSON.parse(request));
+  win.dispatch('antigravity-hans-bridge-ready');
+  assert.equal(ctx.testHooks.getEntryState().entryPos, 'floating');
+  assert.equal(bridgeCalls[0].action, 'setEntryFloating');
+  ctx.testHooks.setEntryPos('titlebar');
+  ctx.testHooks.setEntryPos('floating');
+  ctx.testHooks.setEntryPos('titlebar');
+  assert.equal(bridgeCalls.length, 1);
+  win.__antigravityHansBridgeResolve(bridgeCalls[0].id, { ok: true });
+  await new Promise(setImmediate);
+  assert.deepEqual(bridgeCalls.map(({ action }) => action), ['setEntryFloating', 'setEntryTitlebar']);
+  win.__antigravityHansBridgeResolve(bridgeCalls[1].id, { ok: true });
+  await new Promise(setImmediate);
+  assert.equal(win.__antigravityHansEntryPos, 'titlebar');
+
+  // 7. 点击菜单空白或窗口失焦都会收起菜单，点击条目保持打开
+  const menuCount = () => body.children.filter((c) => c.getAttribute?.('role') === 'menu').length;
+  const trigger = ctx.testHooks.getEntryState().titlebarButton || ctx.testHooks.getEntryState().toggleButton;
+  ctx.testHooks.openOptionsMenu(trigger);
+  assert.equal(menuCount(), 1);
+  const blankMenu = body.children.find((c) => c.getAttribute?.('role') === 'menu');
+  blankMenu.dispatch('pointerdown', { target: blankMenu });
+  assert.equal(menuCount(), 0, '点击菜单空白应关闭菜单');
+
+  ctx.testHooks.openOptionsMenu(trigger);
+  const rowMenu = body.children.find((c) => c.getAttribute?.('role') === 'menu');
+  const menuLanguageGroup = rowMenu.children.find((c) => c.getAttribute?.('aria-label') === '界面语言');
+  assert.ok(menuLanguageGroup, '菜单应按组划分');
+  const rowEl = menuLanguageGroup.children.find((c) => c.getAttribute?.('role') === 'menuitemradio');
+  rowMenu.dispatch('pointerdown', { target: rowEl });
+  assert.equal(menuCount(), 1, '点击条目不应关闭菜单');
+  win.dispatch('blur');
+  assert.equal(menuCount(), 0, '窗口失焦应关闭菜单');
+
+  // 7.1 分组语义与选中标记，关闭后不留残余
+  ctx.testHooks.openOptionsMenu(trigger);
+  const menuK = body.children.find((c) => c.getAttribute?.('role') === 'menu');
+  const groupLabels = menuK.children.filter((c) => c.getAttribute?.('aria-label')).map((g) => g.getAttribute('aria-label'));
+  assert.deepEqual(groupLabels, ['界面语言', '入口位置']);
+  const checkedRows = menuK.children
+    .flatMap((c) => c.children ?? [])
+    .filter((c) => c.getAttribute?.('aria-checked') === 'true');
+  assert.ok(checkedRows.length >= 1, '选中项应带 aria-checked');
+  menuK.dispatch('pointerdown', { target: menuK });
+  assert.equal(menuCount(), 0);
+
+  // 8. exitAndRestore 清理界面但不改变用户语言偏好
+  store.set('antigravityHansLang', 'zh');
+  ctx.testHooks.exitAndRestore();
+  assert.equal(store.get('antigravityHansLang'), 'zh', '退出注入不得改写语言偏好');
+  assert.equal(ctx.testHooks.getEntryState().toggleButton, null);
+  assert.equal(ctx.testHooks.getEntryState().titlebarButton, null);
+
+  // On a fresh renderer, the launcher preference takes precedence over the origin-local value.
+  store.set('antigravityHansLang', 'en');
+  store.set('antigravityHansEntryPos', 'titlebar');
+  win.__antigravityHansEntryPos = 'floating';
+  vm.runInContext(instrumentedSource, ctx);
+  assert.equal(ctx.testHooks.getEntryState().activeEntryMode, 'floating');
+  assert.equal(bridgeCalls.length, 2, 'applying a persisted choice must not write it back');
+  ctx.testHooks.exitAndRestore();
+});
+
+test('2.36.0 official marketplace and installed skill descriptions are localized', () => {
+  const entries = JSON.parse(fs.readFileSync(new URL('../resources/src/dict/marketplace.json', import.meta.url), 'utf8'));
+  for (const [name, lead, translation] of [
+    ['gcalendar', 'Read, create, and manage Google Calendar events.', '读取、创建和管理 Google 日历活动。'],
+    ['gdocs', 'Read, create, edit, and manage Google Docs.', '读取、创建、编辑和管理 Google 文档。'],
+    ['gdrive', 'Browse, search, and manage Google Drive files and folders.', '浏览、搜索和管理 Google 云端硬盘中的文件和文件夹。'],
+    ['gsheets', 'Read, write, format, and manage Google Sheets.', '读取、写入、格式化和管理 Google 表格。'],
+    ['gslides', 'Read, create, and edit Google Slides presentations.', '读取、创建和编辑 Google 幻灯片。'],
+    ['conversations', 'Manage local Antigravity conversations programmatically', '通过 HTTP+JSON 管理 Antigravity 的本地对话。'],
+    ['mcp-app-development', 'Build, package, and debug MCP Apps for Antigravity', '为 Antigravity 构建、打包和调试 MCP 应用。'],
+  ]) {
+    const description = Object.keys(entries).find((text) => text.startsWith(lead));
+    assert.ok(description, name);
+    assert.ok(translate(description).startsWith(translation), name);
+    const parent = {
+      nodeType: 1,
+      closest(selector) {
+        return selector.includes('[data-testid="workspace-customizations-view"] .group') ? this : null;
+      },
+    };
+    const idNode = { nodeType: 3, parentElement: parent, nodeValue: name };
+    context.translateNodeForTest(idNode);
+    assert.equal(idNode.nodeValue, name);
+  }
+  assert.equal(translate('Antigravity for science highlights, and an overview of the main science plugins.'), '介绍 Antigravity 的科研功能和主要科研插件。');
+  assert.equal(translate('Connect Antigravity to your ClickUp workspace — manage tasks, track time, and collaborate with your team without switching context.'), '将 Antigravity 连接到你的 ClickUp 工作区，无需切换界面即可管理任务、记录工时并协作。');
+});
+
+// 浮层配色应跟随宿主主题，而不是被系统偏好带偏
+function loadHansThemeApi() {
+  const api = { window: { addEventListener() {}, removeEventListener() {}, location: { pathname: '/', href: 'http://127.0.0.1/' } }, document: { readyState: 'loading' } };
+  vm.createContext(api);
+  vm.runInContext(source.replace('  function run() {', '  globalThis.applyHansThemeTokensForTest = applyHansThemeTokens; globalThis.detectHansColorSchemeForTest = detectHansColorScheme;\n  function run() {'), api);
+  return api;
+}
+
+function styleProbe() {
+  const style = { recorded: {}, setProperty(name, value) { style.recorded[name] = value; } };
+  return { style };
+}
+
+test('hans overlay colors follow the host theme instead of the system preference', () => {
+  const desktop = loadHansThemeApi();
+  desktop.document.documentElement = { dataset: { vscodeThemeKind: 'vscode-light' } };
+  desktop.document.body = { classList: { contains: (name) => name === 'vscode-light' } };
+  desktop.document.querySelector = () => null;
+  desktop.window.matchMedia = () => ({ matches: true });
+  const menu = styleProbe();
+  desktop.applyHansThemeTokensForTest(menu);
+  assert.equal(desktop.detectHansColorSchemeForTest(), 'light');
+  assert.equal(menu.style.colorScheme, 'light', '系统深色偏好不应覆盖应用浅色主题');
+  assert.equal(menu.style.recorded['--hans-surface'], '#ffffff');
+  assert.equal(menu.style.recorded['--hans-text'], '#17171a');
+
+  const ide = loadHansThemeApi();
+  ide.document.documentElement = { dataset: { vscodeThemeKind: 'vscode-dark' } };
+  ide.document.querySelector = (selector) => (selector === '.monaco-workbench' ? { kind: 'workbench' } : null);
+  ide.getComputedStyle = () => ({ getPropertyValue: (name) => (name === '--vscode-menu-background' ? ' #1f1f1f ' : '') });
+  const ideMenu = styleProbe();
+  ide.applyHansThemeTokensForTest(ideMenu);
+  assert.equal(ideMenu.style.colorScheme, 'dark');
+  assert.equal(ideMenu.style.recorded['--vscode-menu-background'], '#1f1f1f');
+  assert.equal(ideMenu.style.recorded['--hans-surface'], undefined, 'IDE 已提供主题变量时不应写入内置调色板');
+});
+
+test('2.36.0 customization breadcrumb, search-highlighted marketplace cards, and remaining marketplace plugins are localized', () => {
+  const makeBreadcrumb = (text, attrs = {}) => {
+    const el = {
+      nodeType: 1,
+      textContent: text,
+      matches(selector) {
+        return selector.includes('[data-testid="breadcrumb-segment"]');
+      },
+      closest(selector) {
+        return selector.includes('[data-testid="breadcrumb-segment"]') ? this : null;
+      },
+      getAttribute(name) {
+        return attrs[name] ?? null;
+      },
+    };
+    return { el, textNode: { nodeType: 3, parentElement: el, nodeValue: text } };
+  };
+
+  const customizationsCrumb = makeBreadcrumb('Customizations');
+  context.translateNodeForTest(customizationsCrumb.textNode);
+  assert.equal(customizationsCrumb.textNode.nodeValue, '自定义');
+
+  const bundlesCrumb = makeBreadcrumb('Bundles');
+  context.translateNodeForTest(bundlesCrumb.textNode);
+  assert.equal(bundlesCrumb.textNode.nodeValue, '插件包');
+
+  const pluginCrumb = makeBreadcrumb('github');
+  context.translateNodeForTest(pluginCrumb.textNode);
+  assert.equal(pluginCrumb.textNode.nodeValue, 'github');
+
+  const userProjectNamedCustomizations = makeBreadcrumb('Customizations', { 'aria-label': 'Project' });
+  context.translateNodeForTest(userProjectNamedCustomizations.textNode);
+  assert.equal(userProjectNamedCustomizations.textNode.nodeValue, 'Customizations');
+
+  const linkedProjectCrumb = makeBreadcrumb('Customizations', { href: '/projects/1' });
+  context.translateNodeForTest(linkedProjectCrumb.textNode);
+  assert.equal(linkedProjectCrumb.textNode.nodeValue, 'Customizations');
+
+  // Search-highlighted marketplace card description splits text across <span> nodes.
+  const descEl = {
+    nodeType: 1,
+    matches(selector) {
+      return selector === '[data-testid="customization-card"] .text-sm.text-muted-foreground.truncate';
+    },
+    closest() {
+      return null;
+    },
+    getAttribute() { return null; },
+  };
+  const highlightSpan = {
+    nodeType: 1,
+    parentElement: descEl,
+    matches() { return false; },
+    closest() { return null; },
+    getAttribute() { return null; },
+  };
+  const t1 = { nodeType: 3, parentElement: descEl, nodeValue: 'Access and clone ' };
+  const t2 = { nodeType: 3, parentElement: highlightSpan, nodeValue: 'Git' };
+  const t3 = { nodeType: 3, parentElement: descEl, nodeValue: 'Hub repositories in remote projects' };
+  const tree = [descEl, t1, highlightSpan, t2, t3];
+
+  const origCreateTreeWalker = context.document.createTreeWalker;
+  const origNodeFilter = context.NodeFilter;
+  context.NodeFilter = { SHOW_TEXT: 4, SHOW_ELEMENT: 1 };
+  context.document.createTreeWalker = (root) => {
+    const list = root === descEl ? [t1, t2, t3] : tree;
+    let i = 0;
+    return { nextNode: () => list[i++] ?? null };
+  };
+  try {
+    context.translateNodeForTest(descEl);
+  } finally {
+    context.document.createTreeWalker = origCreateTreeWalker;
+    context.NodeFilter = origNodeFilter;
+  }
+  assert.equal([t1.nodeValue, t2.nodeValue, t3.nodeValue].join(''), '在远程项目中访问和克隆 GitHub 仓库');
+
+  for (const [sourceText, expectedPrefix] of [
+    ['Build and debug pipelines, manage deployments, investigate security findings, and operate Harness with connected tools and reusable workflow skills.', '通过已连接的工具和可复用工作流技能构建和调试流水线'],
+    ['Respond to and investigate incidents, manage on-call schedules and escalations, and write runbooks and skills. Bundles the official incident.io MCP server.', '响应和排查事件'],
+    ['Search the web and read any page as clean markdown with Keenable, a search engine built for AI agents. Keyless: no signup or API key needed.', '使用专为智能体打造的搜索引擎 Keenable'],
+    ['Ask a question of the live web and get a table back. Keenable SELECT runs many searches, reads the pages and extracts the fields you need in one call. Sign in with a Keenable account.', '向实时网页提问并直接返回表格结果'],
+    ['Create, run and debug Leapwork Play tests and runlists, build agents, and hand work to Play\'s AI workflows, right from Antigravity.', '直接在 Antigravity 中创建、运行和调试 Leapwork Play'],
+    ['Official Antigravity plugin for MongoDB Atlas (hosted MCP Server + Skills). Connect to the MongoDB-hosted Atlas MCP server, explore data, manage collections, optimize queries, generate reliable code, implement best practices, develop advanc…', 'MongoDB Atlas 官方 Antigravity 插件'],
+    ['Search the live web and fetch page content with Parallel\'s hosted MCP server. Free access with no Parallel account, API key, or Parallel CLI required.', '使用 Parallel 托管的 MCP 服务器搜索实时网页'],
+    ['Agent plugin for PingOne multi-tenant. Includes skills and a remote MCP server that lets AI agents configure and monitor your PingOne environments.', '面向 PingOne 多租户的智能体插件'],
+    ['Equip Antigravity with specialized Postman skills for the complete API lifecycle. Discover, design, test, document, mock, monitor, and improve APIs through agent-friendly, filesystem-first workflows.', '为 Antigravity 配备覆盖完整 API 生命周期的 Postman 专业技能'],
+    ['Set up Qodo, explore code and repository history, review local changes, and resolve pull-request findings directly from Antigravity.', '直接在 Antigravity 中配置 Qodo'],
+    ['Skills for integrating the Scandit Data Capture SDK: product selection, docs and implementation guides for barcode scanning, ID capture and smart label capture.', '用于集成 Scandit Data Capture SDK 的技能'],
+    ['Query your SentinelOne Singularity Console from Antigravity through a self-hosted, read-only Purple AI MCP server. Requires an active console deployment, your console URL, and an API token.', '通过自托管的只读 Purple AI MCP 服务器从 Antigravity 查询 SentinelOne Singularity 控制台'],
+    ['Set up Sentry monitoring, investigate production errors, and configure alerts and releases with expert skills and live context from your Sentry projects.', '借助专业技能和 Sentry 项目的实时上下文配置 Sentry 监控'],
+    ['SonarQube is the AI code quality and security verification platform used by millions of developers to catch bugs, vulnerabilities, and leaked secrets. This plugin enforces those standards in the agent coding loop: 7,500+ distinct issue type…', 'SonarQube 是数百万开发者用于发现缺陷、漏洞和泄露密钥的 AI 代码质量与安全验证平台'],
+    ['Official Supabase plugin for Antigravity with Supabase skills and MCP access for project management, database work, auth, storage, and Postgres best practices.', 'Supabase 官方 Antigravity 插件'],
+    ['Search and retrieve official documentation across Google Cloud, Gemini, Android, Firebase, Flutter, and Web. Requires Google Cloud credentials (ADC) or an API key.', '搜索并获取 Google Cloud、Gemini、Android、Firebase、Flutter 和 Web 的官方文档'],
+    ['Automate workflows across 10,000+ apps. Run one-off actions or build automations for YouTube, Instagram, Gmail, Facebook Pages, LinkedIn, Slack, Pinterest.', '在超过 10,000 款应用中实现工作流自动化'],
+  ]) {
+    const translated = translate(sourceText);
+    assert.ok(translated.startsWith(expectedPrefix), `expected "${sourceText}" -> "${translated}" to start with "${expectedPrefix}"`);
+    assert.equal(translate(translated), translated, `idempotent for "${sourceText}"`);
+  }
+});
+
+test('2.36.0 marketplace full and truncated descriptions retain the available information', () => {
+  const mongoPrefix = 'Official Antigravity plugin for MongoDB Atlas (hosted MCP Server + Skills). Connect to the MongoDB-hosted Atlas MCP server, explore data, manage collections, optimize queries, generate reliable code, implement best practices, develop advanc';
+  const sonarPrefix = 'SonarQube is the AI code quality and security verification platform used by millions of developers to catch bugs, vulnerabilities, and leaked secrets. This plugin enforces those standards in the agent coding loop: 7,500+ distinct issue type';
+  const mongoZh = 'MongoDB Atlas 官方 Antigravity 插件（托管 MCP 服务器 + 技能）。连接 MongoDB 托管的 Atlas MCP 服务器，探索数据、管理集合、优化查询、生成可靠代码、落实最佳实践';
+  const sonarZh = 'SonarQube 是数百万开发者用于发现缺陷、漏洞和泄露密钥的 AI 代码质量与安全验证平台。此插件在智能体编码流程中落实这些标准：涵盖 7,500 多种不同问题类型';
+  const cases = [
+    [mongoPrefix + '…', mongoZh + '并开发高级…'],
+    [mongoPrefix + 'ed features, and more.', mongoZh + '、开发高级功能等。'],
+    [sonarPrefix + '…', sonarZh + '…'],
+    [sonarPrefix + 's, secrets scanning, agentic analysis, and quality gates across 40+ languages.', sonarZh + '、密钥扫描、智能体分析，以及覆盖 40 多种语言的质量门禁。'],
+  ];
+  for (const [english, chinese] of cases) {
+    assert.equal(translate(english), chinese);
+    assert.equal(translate(chinese), chinese);
+  }
+  // 目录文案未来更新时，不得再把未知后缀吞掉。
+  for (const prefix of [mongoPrefix, sonarPrefix]) {
+    const futureSuffix = 'ed sample ZYX-PRESERVE-DETAIL.';
+    assert.ok(translate(prefix + futureSuffix).endsWith(futureSuffix));
+  }
+  for (const [english] of cases.filter(([input]) => !input.endsWith('…'))) {
+    assert.ok(translate(english + ' Extra ZYX-PRESERVE-DETAIL.').endsWith(' Extra ZYX-PRESERVE-DETAIL.'));
+  }
+});
+
+test('marketplace details localize official skill descriptions without changing command IDs or parameters', () => {
+  const entries = JSON.parse(fs.readFileSync(new URL('../resources/src/dict/marketplace.json', import.meta.url), 'utf8'));
+  const cases = [
+    ['sonar-analyze', 'Analyze a file for quality and security issues', '使用 SonarQube 分析'],
+    ['sonar-coverage', 'Find files with low test coverage', '查找 SonarQube 项目中测试覆盖率较低'],
+    ['sonar-dependency-risks', 'Search for software composition analysis (SCA)', '在 SonarQube 项目中查找'],
+    ['sonar-duplication', 'Find files with code duplications', '查找 SonarQube 项目中存在重复代码'],
+    ['sonar-fix-issue', 'Fix a specific SonarQube issue', '根据规则键和位置修复'],
+    ['sonar-install-cli', 'Installs sonarqube-cli when it is missing', '在缺少 sonarqube-cli 时安装', ['`sonar`', 'Homebrew', 'mise']],
+    ['sonar-integrate', 'Installs sonarqube-cli if not already installed', '若尚未安装 sonarqube-cli'],
+    ['sonar-list-issues', 'Search and filter SonarQube issues', '通过 sonarqube-cli 搜索', ['`-p`', 'sonar-project.properties']],
+    ['sonar-list-projects', 'List SonarQube projects accessible', '列出当前用户'],
+    ['sonar-login', 'Logs sonarqube-cli in to SonarQube', '使 sonarqube-cli 登录', ['`sonar auth login`', '`sonar`']],
+    ['sonar-onboard', 'Connects the current repository to a SonarQube project', '通过 `sonar init`', ['`sonar init`', 'sonar-integrate']],
+    ['sonar-quality-gate', 'Show SonarQube quality gate status', '显示项目的 SonarQube 质量门禁状态', ['`sonar-project.properties`']],
+    ['sonar-triage-dependency-risks', 'Triage SonarQube SCA dependency risks', '按 CVE 可达性'],
+    ['mongodb-atlas-stream-processing', 'Manages MongoDB Atlas Stream Processing', '管理 MongoDB Atlas Stream Processing', ['Kafka', 'S3', 'HTTPS', 'Lambda', '不适用于常规']],
+    ['mongodb-connection', 'Optimize MongoDB client connection configuration', '优化任何受支持驱动语言', ['`connect()`', 'ECONNREFUSED']],
+    ['mongodb-natural-language-querying', 'Generate read-only MongoDB queries', '结合集合架构上下文', ['只读', '$search', '$vectorSearch', 'search-and-ai', 'mongodb-query-optimizer', '不处理涉及写操作']],
+    ['mongodb-qe-size-estimation', 'Estimates the storage and memory impact of encrypting fields', '估算在启用 Queryable Encryption', ['CSFLE', '不要用于']],
+    ['mongodb-query-optimizer', 'Help with MongoDB query optimization and indexing', '帮助优化 MongoDB 查询和索引', ['仅在', '不要用于']],
+    ['mongodb-schema-design', 'MongoDB schema design patterns and anti-patterns', 'MongoDB 架构设计模式与反模式', ['16MB', 'JSON Schema', 'TTL']],
+    ['mongodb-search-and-ai', 'Covers everything about search in MongoDB', '涵盖 MongoDB 搜索功能', ['Atlas Search', 'Vector Search', 'Hybrid Search', 'RAG', 'contains', 'includes']],
+  ];
+  assert.equal(translate('Loading plugin...'), '正在加载插件...');
+  for (const [id, prefix, zhPrefix, preserved = []] of cases) {
+    const matches = Object.keys(entries).filter(key => key.startsWith(prefix));
+    assert.equal(matches.length, 1, id);
+    const english = matches[0];
+    const expected = entries[english];
+    assert.ok(expected.startsWith(zhPrefix), id);
+    assert.equal(translate(english), expected, id);
+    assert.equal(translate(expected), expected, id);
+    assert.equal(translate('/' + id), '/' + id);
+    for (const token of preserved) assert.ok(expected.includes(token), id + ': ' + token);
+  }
+  // 教程示例会作为真实提示词使用，不将其收录为可点击文本的译文。
+  assert.equal(translate('List my Atlas clusters and the databases on each one'), 'List my Atlas clusters and the databases on each one');
+});
+
+test('agent location accessible label localizes fixed choices but preserves custom machine names', () => {
+  for (const [name, expected] of [
+    ['This Computer', '此电脑'],
+    ['Remote', '远程'],
+    ['My Remote Computer', 'My Remote Computer'],
+    ['Build Worker (SSH)', 'Build Worker (SSH)'],
+    ['Remote (custom display name)', 'Remote (custom display name)'],
+  ]) {
+    const attrs = new Map([['aria-label', `Where the agent runs, current: ${name}`]]);
+    const button = {
+      nodeType: 1, childNodes: [], closest() { return null; },
+      getAttribute(key) { return attrs.get(key) ?? null; },
+      setAttribute(key, value) { attrs.set(key, value); },
+    };
+    context.translateElementForTest(button);
+    assert.equal(attrs.get('aria-label'), `智能体运行位置：${expected}`);
+    context.translateElementForTest(button);
+    assert.equal(attrs.get('aria-label'), `智能体运行位置：${expected}`);
+  }
+});
+
+test('2.37.0 settings search preserves queries during text-node updates and language restoration', () => {
+  const doc = { readyState: 'loading', nodeType: 9 };
+  const fresh = {
+    window: { addEventListener() {}, removeEventListener() {}, location: { pathname: '/', href: 'http://127.0.0.1/' } },
+    document: doc,
+    Node: { ELEMENT_NODE: 1, TEXT_NODE: 3, DOCUMENT_NODE: 9 },
+    NodeFilter: { SHOW_TEXT: 4, SHOW_ELEMENT: 1 },
+  };
+  vm.createContext(fresh);
+  vm.runInContext(source.replace('  function run() {',
+    '  globalThis.testApi = { translateNode, translateElement, restoreOriginals };\n  function run() {'), fresh);
+  const { translateNode, translateElement, restoreOriginals } = fresh.testApi;
+  const make = (selector, values, attributes = {}) => {
+    const attrs = new Map(Object.entries(attributes));
+    const element = {
+      nodeType: 1,
+      matches(s) { return s === selector; },
+      closest(s) { return this.matches(s) ? this : null; },
+      getAttribute(name) { return attrs.get(name) ?? null; },
+      setAttribute(name, val) { attrs.set(name, val); },
+      get textContent() { return this.childNodes.map(n => n.nodeValue).join(''); },
+    };
+    element.childNodes = values.map(nodeValue => ({ nodeType: 3, nodeValue, parentElement: element }));
+    return element;
+  };
+  const input = make('[data-testid="settings-search-input"]', [], {
+    placeholder: 'Search settings', 'aria-label': 'Search settings',
+  });
+  const resultList = make('[data-testid="settings-search-results"]', [], { 'aria-label': 'Settings search results' });
+  const empty = make('[data-testid="settings-search-empty"]', ['No settings match “', 'Copy', '”']);
+  const combined = make('[data-testid="settings-search-empty"]', ['No settings match “New”']);
+  const polite = make('#a11y-live-announcer-polite', ['No settings match Copy\u00a0']);
+  const other = make('.unrelated-content', ['No settings match “Copy”']);
+  const model = make('[data-markdown-root]', ['Search settings']);
+  // 模拟真实 Markdown 容器被保护的祖先关系。
+  const modelClosest = model.closest;
+  model.closest = function (s) { return s.includes('[data-markdown-root]') ? this : modelClosest.call(this, s); };
+  const elements = [input, resultList, empty, combined, polite, other, model];
+  doc.createTreeWalker = root => {
+    const list = root === doc ? elements.flatMap(el => [el, ...el.childNodes]) : root.childNodes;
+    let i = 0;
+    return { nextNode: () => list[i++] ?? null };
+  };
+  doc.querySelector = s => input.matches(s) ? input : null;
+
+  translateElement(input);
+  translateElement(resultList);
+  assert.equal(input.getAttribute('placeholder'), '搜索设置');
+  assert.equal(input.getAttribute('aria-label'), '搜索设置');
+  assert.equal(resultList.getAttribute('aria-label'), '设置搜索结果');
+  for (const el of [empty, combined, polite, other, model]) translateNode(el);
+  assert.equal(empty.textContent, '未找到与“Copy”匹配的设置');
+  assert.equal(combined.textContent, '未找到与“New”匹配的设置');
+  assert.equal(polite.textContent, '未找到与“Copy”匹配的设置\u00a0');
+  assert.equal(other.textContent, 'No settings match “Copy”');
+  assert.equal(model.textContent, 'Search settings');
+
+  const update = (node, value) => {
+    node.nodeValue = value;
+    node.__zh_patched = false;
+    translateNode(node);
+  };
+  for (const query of ['New', 'Canceling', 'Search settings', '10 files', '中英文 $& “引号”', 'No settings match Copy']) {
+    update(empty.childNodes[1], query);
+    assert.equal(empty.childNodes[1].nodeValue, query, 'query must not be rewritten');
+    assert.equal(empty.textContent, '未找到与“' + query + '”匹配的设置');
+    update(combined.childNodes[0], 'No settings match “' + query + '”');
+    assert.equal(combined.textContent, empty.textContent);
+    update(polite.childNodes[0], 'No settings match ' + query);
+    assert.equal(polite.textContent, empty.textContent);
+  }
+  update(empty.childNodes[0], 'No settings match “');
+  update(empty.childNodes[2], '”');
+  assert.equal(empty.textContent, '未找到与“No settings match Copy”匹配的设置');
+  for (const [raw, zh] of [['1 result', '1 项结果'], ['12 results\u00a0', '12 项结果\u00a0']]) {
+    update(polite.childNodes[0], raw);
+    assert.equal(polite.textContent, zh);
+    update(polite.childNodes[0], zh);
+    assert.equal(polite.textContent, zh);
+  }
+  restoreOriginals();
+  assert.equal(input.getAttribute('placeholder'), 'Search settings');
+  assert.equal(resultList.getAttribute('aria-label'), 'Settings search results');
+  assert.equal(empty.textContent, 'No settings match “No settings match Copy”');
+  assert.equal(combined.textContent, 'No settings match “No settings match Copy”');
+  assert.equal(polite.textContent, '12 results\u00a0');
+  translateNode(empty);
+  assert.equal(empty.textContent, '未找到与“No settings match Copy”匹配的设置');
+  doc.querySelector = () => null;
+  update(polite.childNodes[0], '12 results');
+  assert.equal(polite.textContent, '12 results', 'other search announcements must not use the settings rule');
+});
+
+test('2.37.0 browser toolbar and conversation update timestamps are localized', () => {
+  for (const [raw, zh] of [
+    ['Inspect element to comment', '检查元素并添加评论'],
+    ['Exit inspect element mode (Esc)', '退出元素检查模式 (Esc)'],
+    ['Updated 11月27日, 16:07', '更新于 11月27日, 16:07'],
+    ['Updated Dec 1, 4:07 PM', '更新于 Dec 1, 4:07 PM'],
+    ['Updated 16:07', '更新于 16:07'],
+  ]) {
+    assert.equal(translate(raw), zh);
+    assert.equal(translate(zh), zh);
+  }
+});
+
+test('desktop titlebar entry prefers top-left global nav cluster across Windows, macOS, and redesigned layouts while ignoring aux-pane toggles', () => {
+  const box = (left, right, top, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top });
+  function makeDomEl(tag, { className = '', attrs = {}, rect = box(0, 0, 0, 0), children = [] } = {}) {
+    const attrMap = new Map(Object.entries(attrs));
+    const listeners = new Map();
+    const el = {
+      tagName: tag.toUpperCase(),
+      nodeType: 1,
+      className,
+      style: {
+        setProperty(k, v) { this[k] = v; },
+      },
+      children: [],
+      childNodes: [],
+      parentElement: null,
+      isConnected: true,
+      _rect: rect,
+      _text: '',
+      get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); },
+      set textContent(v) { this._text = String(v); },
+      get firstElementChild() { return this.children[0] ?? null; },
+      get lastElementChild() { return this.children[this.children.length - 1] ?? null; },
+      setAttribute(k, v) { attrMap.set(k, String(v)); },
+      getAttribute(k) { return attrMap.get(k) ?? null; },
+      hasAttribute(k) { return attrMap.has(k); },
+      removeAttribute(k) { attrMap.delete(k); },
+      append(...items) {
+        for (const item of items) {
+          if (typeof item === 'string') continue;
+          item.parentElement = this;
+          item.isConnected = this.isConnected;
+          this.children.push(item);
+          this.childNodes.push(item);
+        }
+      },
+      appendChild(item) { this.append(item); return item; },
+      insertBefore(item, ref) {
+        item.parentElement = this;
+        item.isConnected = this.isConnected;
+        const idx = ref ? this.children.indexOf(ref) : -1;
+        if (idx >= 0) this.children.splice(idx, 0, item);
+        else this.children.push(item);
+        return item;
+      },
+      remove() {
+        if (this.parentElement) {
+          this.parentElement.children = this.parentElement.children.filter((c) => c !== this);
+          this.parentElement = null;
+        }
+        this.isConnected = false;
+      },
+      contains(target) {
+        if (target === this) return true;
+        return this.children.some((c) => c.contains?.(target));
+      },
+      matches(selector) {
+        return selector.split(',').map((s) => s.trim()).some((part) => {
+          if (part.startsWith('[data-testid="') && part.endsWith('"]')) {
+            return attrMap.get('data-testid') === part.slice(14, -2);
+          }
+          if (part === '[data-agy-hans-ui]') return attrMap.has('data-agy-hans-ui');
+          if (part === '[role="dialog"]') return attrMap.get('role') === 'dialog';
+          if (part.startsWith('[class*="') && part.endsWith('"]')) {
+            return this.className.includes(part.slice(9, -2));
+          }
+          if (part.startsWith('.')) {
+            return part.split('.').filter(Boolean).every((cls) => this.className.split(/\s+/).includes(cls));
+          }
+          return false;
+        });
+      },
+      closest(selector) {
+        if (this.matches(selector)) return this;
+        return this.parentElement?.closest?.(selector) ?? null;
+      },
+      querySelector(selector) {
+        for (const child of this.children) {
+          if (child.matches(selector)) return child;
+          const found = child.querySelector?.(selector);
+          if (found) return found;
+        }
+        return null;
+      },
+      querySelectorAll(selector) {
+        const res = [];
+        for (const child of this.children) {
+          if (child.matches(selector)) res.push(child);
+          res.push(...(child.querySelectorAll?.(selector) ?? []));
+        }
+        return res;
+      },
+      getBoundingClientRect() {
+        if (this.tagName === 'BUTTON' && this.hasAttribute('data-hans-titlebar')) {
+          const pr = this.parentElement?.getBoundingClientRect?.() ?? box(146, 174, 36, 64);
+          return box(pr.right + 4, pr.right + 32, pr.top, pr.top + 28);
+        }
+        if (this.getAttribute('role') === 'menu') return box(0, 236, 0, 280);
+        if (this.getAttribute('role') === 'tooltip') return box(0, 100, 0, 26);
+        return typeof this._rect === 'function' ? this._rect() : this._rect;
+      },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      removeEventListener(type, fn) {
+        const arr = listeners.get(type);
+        if (arr) listeners.set(type, arr.filter((f) => f !== fn));
+      },
+      dispatch(type, event = {}) {
+        event.target ??= this;
+        event.preventDefault ??= () => {};
+        event.stopPropagation ??= () => {};
+        for (const fn of [...(listeners.get(type) ?? [])]) fn(event);
+      },
+      focus() {},
+    };
+    for (const child of children) el.appendChild(child);
+    return el;
+  }
+
+  function runDesktopScenario({ name, clusterTop, clusterHeight, btnTop, navLeft, navRight, includeSearch = true, includeAuxToggle = true, includeRightTitlebar = true }) {
+    const body = makeDomEl('body', { rect: box(0, 1440, 0, 900) });
+    const navChildren = [
+      makeDomEl('button', { attrs: { 'data-testid': 'sidebar-toggle' }, rect: box(navLeft, navLeft + 28, btnTop, btnTop + 28) }),
+    ];
+    if (includeSearch) {
+      navChildren.push(makeDomEl('button', { attrs: { 'data-testid': 'sidebar-search-button' }, rect: box(navRight - 28, navRight, btnTop, btnTop + 28) }));
+    }
+    const navGroup = makeDomEl('div', { className: 'flex items-center gap-1', rect: box(navLeft, navRight, btnTop, btnTop + 28), children: navChildren });
+    const cluster = makeDomEl('div', {
+      className: 'absolute left-0 top-0 flex items-center shrink-0 z-50',
+      rect: box(0, navRight, clusterTop, clusterTop + clusterHeight),
+      children: [navGroup],
+    });
+    if (includeAuxToggle) {
+      // Aux side panel reuses data-testid="sidebar-toggle" on the right side and must be ignored.
+      const auxHeader = makeDomEl('div', {
+        className: 'flex items-center justify-between',
+        rect: box(960, 1440, clusterTop, clusterTop + 40),
+        children: [makeDomEl('button', { attrs: { 'data-testid': 'sidebar-toggle' }, rect: box(1390, 1418, btnTop, btnTop + 28) })],
+      });
+      body.appendChild(auxHeader);
+    }
+    body.appendChild(cluster);
+    if (includeRightTitlebar) {
+      const rightActionGroup = makeDomEl('div', { className: 'flex items-center gap-1', rect: box(1280, 1420, btnTop, btnTop + 28) });
+      const rightEl = makeDomEl('div', { className: 'flex items-center justify-end shrink-0', rect: box(1280, 1432, btnTop, btnTop + 28), children: [rightActionGroup] });
+      const tb = makeDomEl('div', { className: 'flex w-full @container/titlebar', rect: box(256, 1440, clusterTop, clusterTop + clusterHeight), children: [rightEl] });
+      body.appendChild(tb);
+    }
+
+    const timers = [];
+    const doc = {
+      nodeType: 9,
+      readyState: 'complete',
+      body,
+      head: makeDomEl('head'),
+      documentElement: { lang: 'en', className: 'theme-light', classList: { contains: (n) => n === 'theme-light' } },
+      createElement: (tag) => makeDomEl(tag),
+      createElementNS: (_ns, tag) => makeDomEl(tag),
+      querySelector: (sel) => body.querySelector(sel),
+      querySelectorAll: (sel) => body.querySelectorAll(sel),
+      createTreeWalker: () => ({ nextNode: () => null }),
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    const win = {
+      innerWidth: 1440,
+      innerHeight: 900,
+      location: { pathname: '/c/demo', href: 'https://127.0.0.1:57832/c/demo' },
+      localStorage: { getItem: () => null, setItem() {} },
+      getComputedStyle: (el) => ({
+        display: 'flex',
+        visibility: 'visible',
+        opacity: '1',
+        borderRadius: el?.tagName === 'BUTTON' ? '9999px' : '0px',
+        getPropertyValue: (prop) => (el === doc.documentElement && prop === '--background' ? '#fafafa' : ''),
+      }),
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    win.top = win;
+    const ctx = {
+      window: win,
+      document: doc,
+      getComputedStyle: win.getComputedStyle,
+      Node: { ELEMENT_NODE: 1, TEXT_NODE: 3, DOCUMENT_NODE: 9 },
+      NodeFilter: { SHOW_TEXT: 4, SHOW_ELEMENT: 1 },
+      MutationObserver: class { observe() {} disconnect() {} },
+      setTimeout(fn, ms) {
+        const entry = { fn, ms, cleared: false };
+        timers.push(entry);
+        return entry;
+      },
+      clearTimeout(entry) { if (entry) entry.cleared = true; },
+      setInterval: () => 1,
+      clearInterval() {},
+    };
+    vm.createContext(ctx);
+    vm.runInContext(
+      source.replace(
+        '  function run() {',
+        '  globalThis.testHooks = { getState: () => ({ activeEntryMode, activeAnchorMode, titlebarButton, optionsMenu, hansTooltip }) };\n  function run() {',
+      ),
+      ctx,
+    );
+    const st = ctx.testHooks.getState();
+    assert.equal(st.activeEntryMode, 'titlebar', `${name}: should mount in titlebar`);
+    assert.equal(st.activeAnchorMode, 'desktop-nav', `${name}: should prefer top-left global nav cluster`);
+    assert.equal(st.titlebarButton.parentElement, navGroup, `${name}: should append into nav action group`);
+    assert.equal(st.titlebarButton.style.borderRadius, '9999px', `${name}: should inherit sibling button border radius`);
+    assert.equal(st.titlebarButton.lastElementChild?.tagName, 'SVG', `${name}: should render SVG translate icon`);
+    assert.equal(st.titlebarButton.getAttribute('title'), null, `${name}: desktop button uses custom tooltip instead of native title`);
+
+    // Hover schedules native-styled tooltip; clicking button hides tooltip and opens left-aligned menu.
+    st.titlebarButton.dispatch('pointerenter');
+    const tipTimer = timers.find((t) => t.ms === 300 && !t.cleared);
+    assert.ok(tipTimer, `${name}: pointerenter should schedule 300ms tooltip`);
+    tipTimer.fn();
+    const tip = ctx.testHooks.getState().hansTooltip;
+    assert.ok(tip && tip.isConnected, `${name}: tooltip should mount`);
+    assert.equal(tip.textContent, '汉化选项中文');
+
+    st.titlebarButton.dispatch('click', { detail: 1 });
+    const afterClick = ctx.testHooks.getState();
+    assert.equal(afterClick.hansTooltip, null, `${name}: clicking trigger should dismiss tooltip`);
+    assert.ok(afterClick.optionsMenu && afterClick.optionsMenu.isConnected, `${name}: should open options menu`);
+    const btnRect = st.titlebarButton.getBoundingClientRect();
+    assert.equal(afterClick.optionsMenu.style.left, Math.round(btnRect.left) + 'px', `${name}: menu should left-align under left-side icon`);
+  }
+
+  // Windows / Linux current layout (30px menubar above 40px titlebar)
+  runDesktopScenario({ name: 'windows-current', clusterTop: 30, clusterHeight: 40, btnTop: 36, navLeft: 50, navRight: 174 });
+  // macOS layout (88px traffic light spacer at top: 0)
+  runDesktopScenario({ name: 'macos', clusterTop: 0, clusterHeight: 40, btnTop: 6, navLeft: 88, navRight: 212 });
+  // Windows / Linux windows-titlebar-redesign (46px header, LogoMenu, no top menubar)
+  runDesktopScenario({ name: 'windows-redesign', clusterTop: 0, clusterHeight: 46, btnTop: 11, navLeft: 58, navRight: 182 });
+  // Sidebar-toggle-only fallback (conversationSearchV2 disabled) still ignores right-side aux-pane toggle
+  runDesktopScenario({ name: 'no-search-button', clusterTop: 30, clusterHeight: 40, btnTop: 36, navLeft: 50, navRight: 142, includeSearch: false });
+});
+
+test('desktop host CSS variables are inherited directly when :root exposes --background', () => {
+  const api = loadHansThemeApi();
+  api.document.documentElement = { classList: { contains: (name) => name === 'dark' } };
+  api.document.body = { classList: { contains: () => false } };
+  api.document.querySelector = () => null;
+  api.getComputedStyle = (el) => ({
+    getPropertyValue: (name) => (el === api.document.documentElement && name === '--background' ? '#131313' : ''),
+  });
+  const menu = styleProbe();
+  menu.setAttribute = (k, v) => { menu[k] = v; };
+  api.applyHansThemeTokensForTest(menu);
+  assert.equal(menu.style.colorScheme, 'dark');
+  assert.equal(menu['data-agy-hans-scheme'], 'dark');
+  assert.equal(menu.style.recorded['--hans-surface'], undefined, '桌面宿主提供 --background 时不应写死内置表面色');
+});
+
+test('IDE titlebar entry mounts a 22px native toolbar icon button with right-aligned menu and native title tooltip', () => {
+  const box = (left, right, top, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top });
+  function makeNode(tag, { className = '', rect = box(0, 0, 0, 0), children = [] } = {}) {
+    const attrs = new Map();
+    const listeners = new Map();
+    const el = {
+      tagName: tag.toUpperCase(),
+      nodeType: 1,
+      className,
+      style: { setProperty(k, v) { this[k] = v; } },
+      children: [],
+      childNodes: [],
+      parentElement: null,
+      isConnected: true,
+      _rect: rect,
+      _text: '',
+      get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); },
+      set textContent(v) { this._text = String(v); },
+      get firstElementChild() { return this.children[0] ?? null; },
+      get lastElementChild() { return this.children[this.children.length - 1] ?? null; },
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.get(k) ?? null; },
+      hasAttribute(k) { return attrs.has(k); },
+      removeAttribute(k) { attrs.delete(k); },
+      append(...items) {
+        for (const item of items) {
+          if (typeof item === 'string') continue;
+          item.parentElement = this;
+          item.isConnected = this.isConnected;
+          this.children.push(item);
+          this.childNodes.push(item);
+        }
+      },
+      appendChild(item) { this.append(item); return item; },
+      insertBefore(item, ref) {
+        item.parentElement = this;
+        item.isConnected = this.isConnected;
+        const idx = ref ? this.children.indexOf(ref) : -1;
+        if (idx >= 0) this.children.splice(idx, 0, item);
+        else this.children.push(item);
+        return item;
+      },
+      remove() {
+        if (this.parentElement) {
+          this.parentElement.children = this.parentElement.children.filter((c) => c !== this);
+          this.parentElement = null;
+        }
+        this.isConnected = false;
+      },
+      contains(target) { return target === this || this.children.some((c) => c.contains?.(target)); },
+      matches(selector) {
+        return selector.split(',').map((s) => s.trim()).some((part) => {
+          if (part === '[data-agy-hans-ui]') return attrs.has('data-agy-hans-ui');
+          if (part.startsWith('[class*="') && part.endsWith('"]')) return this.className.includes(part.slice(9, -2));
+          if (part.startsWith('.')) return part.split('.').filter(Boolean).every((cls) => this.className.split(/\s+/).includes(cls));
+          return false;
+        });
+      },
+      closest(selector) { return this.matches(selector) ? this : (this.parentElement?.closest?.(selector) ?? null); },
+      querySelector(selector) {
+        for (const c of this.children) {
+          if (c.matches(selector)) return c;
+          const found = c.querySelector?.(selector);
+          if (found) return found;
+        }
+        return null;
+      },
+      querySelectorAll(selector) {
+        const res = [];
+        for (const c of this.children) {
+          if (c.matches(selector)) res.push(c);
+          res.push(...(c.querySelectorAll?.(selector) ?? []));
+        }
+        return res;
+      },
+      getBoundingClientRect() {
+        if (this.tagName === 'BUTTON' && this.hasAttribute('data-hans-titlebar')) return box(1390, 1412, 6, 28);
+        if (this.getAttribute('role') === 'menu') return box(0, 236, 0, 280);
+        return this._rect;
+      },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      removeEventListener() {},
+      dispatch(type, event = {}) {
+        event.target ??= this;
+        event.preventDefault ??= () => {};
+        event.stopPropagation ??= () => {};
+        for (const fn of [...(listeners.get(type) ?? [])]) fn(event);
+      },
+      focus() {},
+    };
+    for (const c of children) el.appendChild(c);
+    return el;
+  }
+
+  const toolbar = makeNode('div', { className: 'action-toolbar-container', rect: box(1414, 1569, 6, 28) });
+  const right = makeNode('div', { className: 'titlebar-right', rect: box(959, 1707, 0, 35), children: [toolbar] });
+  const titlebar = makeNode('div', {
+    className: 'part titlebar',
+    rect: box(0, 1707, 0, 35),
+    children: [makeNode('div', { className: 'titlebar-center', rect: box(757, 949, 0, 35) }), right],
+  });
+  const body = makeNode('body', { rect: box(0, 1707, 0, 960), children: [titlebar] });
+  const doc = {
+    nodeType: 9,
+    readyState: 'complete',
+    body,
+    head: makeNode('head'),
+    documentElement: { lang: 'en', dataset: { vscodeThemeKind: 'vscode-dark' } },
+    createElement: (tag) => makeNode(tag),
+    createElementNS: (_ns, tag) => makeNode(tag),
+    querySelector: (sel) => body.querySelector(sel),
+    querySelectorAll: (sel) => body.querySelectorAll(sel),
+    createTreeWalker: () => ({ nextNode: () => null }),
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const win = {
+    innerWidth: 1707,
+    innerHeight: 960,
+    location: { pathname: '/workbench.html', href: 'vscode-file://vscode-app/workbench.html' },
+    localStorage: { getItem: () => null, setItem() {} },
+    getComputedStyle: () => ({ display: 'flex', visibility: 'visible', opacity: '1', getPropertyValue: () => '' }),
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  win.top = win;
+  const ctx = {
+    window: win,
+    document: doc,
+    getComputedStyle: win.getComputedStyle,
+    Node: { ELEMENT_NODE: 1, TEXT_NODE: 3, DOCUMENT_NODE: 9 },
+    NodeFilter: { SHOW_TEXT: 4, SHOW_ELEMENT: 1 },
+    MutationObserver: class { observe() {} disconnect() {} },
+    setTimeout: () => 1,
+    clearTimeout() {},
+    setInterval: () => 1,
+    clearInterval() {},
+  };
+  vm.createContext(ctx);
+  vm.runInContext(
+    source.replace(
+      '  function run() {',
+      '  globalThis.testHooks = { getState: () => ({ activeEntryMode, activeAnchorMode, titlebarButton, optionsMenu }) };\n  function run() {',
+    ),
+    ctx,
+  );
+  const st = ctx.testHooks.getState();
+  assert.equal(st.activeEntryMode, 'titlebar');
+  assert.equal(st.activeAnchorMode, 'ide');
+  assert.equal(st.titlebarButton.parentElement, toolbar);
+  assert.equal(st.titlebarButton.style.width, '22px');
+  assert.equal(st.titlebarButton.style.height, '22px');
+  assert.equal(st.titlebarButton.style.border, 'none');
+  assert.equal(st.titlebarButton.style.borderRadius, '5px');
+  assert.equal(st.titlebarButton.firstElementChild?.getAttribute('width'), '16');
+  assert.ok(st.titlebarButton.title.includes('汉化选项'), 'IDE 按钮应保留原生 title 提示');
+
+  st.titlebarButton.dispatch('click', { detail: 1 });
+  const afterClick = ctx.testHooks.getState();
+  assert.ok(afterClick.optionsMenu);
+  // Right-aligned under button right edge: 1412 - 236 = 1176
+  assert.equal(afterClick.optionsMenu.style.left, '1176px');
+});
+
+test('desktop-nav re-evaluates anchor when a new nav cluster mounts outside mountedTitlebar while skipping chat stream mutations', () => {
+  const box = (left, right, top, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top });
+  let observerCallback = null;
+  let scheduledSync = null;
+  let scheduledCount = 0;
+
+  function makeNode(tag, { attrs: initAttrs = {}, className = '', rect = box(0, 0, 0, 0), children = [] } = {}) {
+    const attrs = new Map(Object.entries(initAttrs));
+    const el = {
+      tagName: tag.toUpperCase(),
+      nodeType: 1,
+      className,
+      style: { setProperty(k, v) { this[k] = v; } },
+      children: [],
+      childNodes: [],
+      parentElement: null,
+      isConnected: true,
+      _rect: rect,
+      _text: '',
+      _querySelectorCalls: 0,
+      get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); },
+      set textContent(v) { this._text = String(v); },
+      get firstElementChild() { return this.children[0] ?? null; },
+      get lastElementChild() { return this.children[this.children.length - 1] ?? null; },
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.get(k) ?? null; },
+      hasAttribute(k) { return attrs.has(k); },
+      removeAttribute(k) { attrs.delete(k); },
+      append(...items) {
+        const setConn = (n, v) => { n.isConnected = v; for (const c of n.children || []) setConn(c, v); };
+        for (const item of items) {
+          if (typeof item === 'string') continue;
+          item.parentElement = this;
+          setConn(item, this.isConnected);
+          this.children.push(item);
+          this.childNodes.push(item);
+        }
+      },
+      appendChild(item) { this.append(item); return item; },
+      insertBefore(item, ref) {
+        const setConn = (n, v) => { n.isConnected = v; for (const c of n.children || []) setConn(c, v); };
+        item.parentElement = this;
+        setConn(item, this.isConnected);
+        const idx = ref ? this.children.indexOf(ref) : -1;
+        if (idx >= 0) this.children.splice(idx, 0, item);
+        else this.children.push(item);
+        return item;
+      },
+      remove() {
+        if (this.parentElement) {
+          this.parentElement.children = this.parentElement.children.filter((c) => c !== this);
+          this.parentElement = null;
+        }
+        const disconnect = (node) => {
+          node.isConnected = false;
+          for (const child of node.children) disconnect(child);
+        };
+        disconnect(this);
+      },
+      contains(target) { return target === this || this.children.some((c) => c.contains?.(target)); },
+      matches(selector) {
+        return selector.split(',').map((s) => s.trim()).some((part) => {
+          const eq = part.match(/^\[([^=\]]+)="([^"]*)"\]$/);
+          if (eq) return attrs.get(eq[1]) === eq[2];
+          const bare = part.match(/^\[([^\]]+)\]$/);
+          if (bare) return attrs.has(bare[1]);
+          return false;
+        });
+      },
+      closest(selector) { return this.matches(selector) ? this : (this.parentElement?.closest?.(selector) ?? null); },
+      querySelector(selector) {
+        this._querySelectorCalls++;
+        for (const c of this.children) {
+          if (c.matches(selector)) return c;
+          const found = c.querySelector?.(selector);
+          if (found) return found;
+        }
+        return null;
+      },
+      querySelectorAll(selector) {
+        const res = [];
+        for (const c of this.children) {
+          if (c.matches(selector)) res.push(c);
+          res.push(...(c.querySelectorAll?.(selector) ?? []));
+        }
+        return res;
+      },
+      getBoundingClientRect() {
+        if (this.tagName === 'BUTTON' && this.hasAttribute('data-hans-titlebar')) {
+          return this.parentElement === newGroup ? box(142, 170, 36, 64) : box(42, 70, 36, 64);
+        }
+        return this._rect;
+      },
+      addEventListener() {},
+      removeEventListener() {},
+      focus() {},
+    };
+    for (const c of children) el.appendChild(c);
+    return el;
+  }
+
+  const oldToggle = makeNode('button', { attrs: { 'data-testid': 'sidebar-toggle' }, rect: box(10, 38, 36, 64) });
+  const oldGroup = makeNode('div', { rect: box(10, 38, 36, 64), children: [oldToggle] });
+  const oldCluster = makeNode('div', { rect: box(0, 48, 30, 70), children: [oldGroup] });
+
+  const markdownRoot = makeNode('div', { attrs: { 'data-markdown-root': '' }, rect: box(260, 1200, 120, 800) });
+  const conversationView = makeNode('div', { attrs: { 'data-testid': 'conversation-view' }, rect: box(260, 1200, 80, 900), children: [markdownRoot] });
+  const body = makeNode('body', { rect: box(0, 1707, 0, 960), children: [oldCluster, conversationView] });
+
+  const newSearch = makeNode('button', { attrs: { 'data-testid': 'sidebar-search-button' }, rect: box(110, 138, 36, 64) });
+  const newGroup = makeNode('div', { rect: box(10, 138, 36, 64), children: [newSearch] });
+  const newCluster = makeNode('div', { rect: box(0, 150, 30, 70), children: [newGroup] });
+
+  const doc = {
+    nodeType: 9,
+    readyState: 'complete',
+    body,
+    head: makeNode('head'),
+    documentElement: { lang: 'en', dataset: {} },
+    createElement: (tag) => makeNode(tag),
+    createElementNS: (_ns, tag) => makeNode(tag),
+    querySelector: (sel) => body.querySelector(sel),
+    querySelectorAll: (sel) => body.querySelectorAll(sel),
+    createTreeWalker: () => ({ nextNode: () => null }),
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const win = {
+    innerWidth: 1707,
+    innerHeight: 960,
+    location: { pathname: '/app.html', href: 'vscode-file://vscode-app/app.html' },
+    localStorage: { getItem: () => null, setItem() {} },
+    getComputedStyle: () => ({ display: 'flex', visibility: 'visible', opacity: '1', borderRadius: '9999px', getPropertyValue: () => '' }),
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  win.top = win;
+  const ctx = {
+    window: win,
+    document: doc,
+    getComputedStyle: win.getComputedStyle,
+    Node: { ELEMENT_NODE: 1, TEXT_NODE: 3, DOCUMENT_NODE: 9 },
+    NodeFilter: { SHOW_TEXT: 4, SHOW_ELEMENT: 1 },
+    MutationObserver: class {
+      constructor(cb) { this._cb = cb; }
+      observe(_target, opts) { if (opts?.attributes) observerCallback = this._cb; }
+      disconnect() {}
+    },
+    setTimeout(fn, delay) {
+      if (delay === 50) {
+        scheduledSync = fn;
+        scheduledCount++;
+      }
+      return scheduledCount + 1;
+    },
+    clearTimeout() {},
+    setInterval: () => 1,
+    clearInterval() {},
+  };
+  vm.createContext(ctx);
+  vm.runInContext(
+    source.replace(
+      '  function run() {',
+      '  globalThis.testHooks = { getState: () => ({ activeEntryMode, activeAnchorMode, titlebarButton }) };\n  function run() {',
+    ),
+    ctx,
+  );
+
+  const initial = ctx.testHooks.getState();
+  assert.equal(initial.activeEntryMode, 'titlebar');
+  assert.equal(initial.activeAnchorMode, 'desktop-nav');
+  assert.equal(initial.titlebarButton.parentElement, oldGroup);
+  assert.equal(typeof observerCallback, 'function');
+
+  // 流式对话区新增节点应直接短路，不触发入口同步，也不在新增子树上调用 querySelector。
+  const streamedChunk = makeNode('div', { rect: box(260, 800, 200, 240) });
+  markdownRoot.appendChild(streamedChunk);
+  observerCallback([{ type: 'childList', target: markdownRoot, addedNodes: [streamedChunk], removedNodes: [] }]);
+  assert.equal(scheduledCount, 0);
+  assert.equal(streamedChunk._querySelectorCalls, 0);
+
+  const convChunk = makeNode('div', { rect: box(260, 800, 240, 280) });
+  conversationView.appendChild(convChunk);
+  observerCallback([{ type: 'childList', target: conversationView, addedNodes: [convChunk], removedNodes: [] }]);
+  assert.equal(scheduledCount, 0);
+  assert.equal(convChunk._querySelectorCalls, 0);
+
+  // 旧导航簇仍留在 DOM 中时，宿主外部插入包含 sidebar-search-button 的新导航簇应触发重新锚定。
+  body.appendChild(newCluster);
+  observerCallback([{ type: 'childList', target: body, addedNodes: [newCluster], removedNodes: [] }]);
+  assert.equal(scheduledCount, 1);
+  assert.equal(typeof scheduledSync, 'function');
+  scheduledSync();
+
+  const migrated = ctx.testHooks.getState();
+  assert.equal(migrated.activeEntryMode, 'titlebar');
+  assert.equal(migrated.activeAnchorMode, 'desktop-nav');
+  assert.equal(migrated.titlebarButton.parentElement, newGroup);
+  assert.equal(oldGroup.children.includes(migrated.titlebarButton), false);
+});
+
+test('2.37.0 full bundle UI strings, dynamic templates, and aria-label fixes', () => {
+  for (const [input, expected] of [
+    ['Starter Quota', '起始配额'],
+    ['Higher limits on AI Pro', 'AI Pro 提供更高额度'],
+    ['Start paid Pro for Argon & Neon', '开通付费 Pro 以使用 Argon 和 Neon'],
+    ['Higher limits on AI Ultra', 'AI Ultra 提供更高额度'],
+    ['Upgrade to AI Ultra', '升级到 AI Ultra'],
+    ['Upgrade for highest rate limits', '升级获取最高速率限制'],
+    ['Upgrade for access', '升级以获取访问权限'],
+    ['From settings', '来自设置'],
+    ['Your Remote setting', '您在“远程”中的设置'],
+    ['Project setting', '项目设置'],
+    ['Workspace setting', '工作区设置'],
+    ['Add & apply', '添加并应用'],
+    ['Enable & apply', '启用并应用'],
+    ['Applied', '已应用'],
+    ['Adding...', '正在添加...'],
+    ['Enabling...', '正在启用...'],
+    ['Sign-in is currently unavailable.', '当前无法登录。'],
+    ['Copy thread link', '复制线程链接'],
+    ['Copied thread link', '已复制线程链接'],
+    ['Thread link copied', '已复制线程链接'],
+    ['Later', '稍后'],
+    ['Set up remote automation in chat', '在对话中设置远程自动化'],
+    ['Set up or change a remote automation in chat', '在对话中设置或修改远程自动化'],
+    [
+      'Describe what should run and when — the agent will ask any follow-up questions and configure the schedule for you.',
+      '描述需要运行的内容和时间，智能体会追问必要细节并为你配置计划任务。',
+    ],
+    ['Set up in chat', '在对话中设置'],
+    ['Edit in chat', '在对话中编辑'],
+    ['Quoted message', '引用的消息'],
+    ['Remove your reaction', '移除你的回应'],
+    ['People', '成员'],
+    ['1 person', '1 人'],
+    ['3 people', '3 人'],
+    ['1 other', '其他 1 人'],
+    ['2 others', '其他 2 人'],
+    ['and 2 others', '及其他 2 人'],
+    ['React with 👍', '用 👍 回应'],
+    ['Alice and 2 others reacted with thumbs up', '表情回应（thumbs up）：Alice 及其他 2 人'],
+    ['3 people reacted with rocket', '表情回应（rocket）：3 人'],
+    ["Couldn't load Google Drive link title", '无法加载 Google 云端硬盘链接标题'],
+    ["Couldn't load GitHub link title", '无法加载 GitHub 链接标题'],
+    ["Couldn't load link title", '无法加载链接标题'],
+    ["You don't have access to this Google Drive link, so its title couldn't be added.", '您没有访问此 Google 云端硬盘链接的权限，因此无法添加其标题。'],
+    ["You don't have access to this link, so its title couldn't be added.", '您没有访问此链接的权限，因此无法添加其标题。'],
+    ["Timed out fetching the GitHub link's title.", '获取 GitHub 链接标题超时。'],
+    ["Couldn't fetch the link's title.", '无法获取链接标题。'],
+  ]) {
+    const out = translate(input);
+    assert.equal(out, expected);
+    assert.equal(translate(out), out, `not idempotent for ${input}`);
+  }
+
+  // 含 $& 等替换特殊符号的来源名称和提示词不得损坏或误翻。
+  assert.equal(
+    translate("Couldn't load Foo $& Bar link title"),
+    '无法加载 Foo $& Bar 链接标题',
+  );
+  assert.equal(
+    translate(' Help me set up a remote automation to '),
+    ' Help me set up a remote automation to ',
+  );
+
+  // 通过真实元素属性路径验证 aria-label（修复 Add & apply / Enable & apply / Remove your reaction 误翻）。
+  context.Node = { ELEMENT_NODE: 1, TEXT_NODE: 3 };
+  const checkAria = (input, expected) => {
+    const attrs = new Map([['aria-label', input]]);
+    const el = {
+      nodeType: 1,
+      parentElement: { closest() { return null; } },
+      closest() { return null; },
+      getAttribute(name) { return attrs.get(name); },
+      setAttribute(name, val) { attrs.set(name, val); },
+    };
+    context.translateElementForTest(el);
+    assert.equal(attrs.get('aria-label'), expected);
+    context.translateElementForTest(el);
+    assert.equal(attrs.get('aria-label'), expected, `aria-label not idempotent for ${input}`);
+  };
+  for (const [input, expected] of [
+    ['Add & apply', '添加并应用'],
+    ['Enable & apply', '启用并应用'],
+    ['Remove your reaction', '移除你的回应'],
+    ['Add & apply GitHub', '添加并应用：GitHub'],
+    ['Enable & apply Cloudflare', '启用并应用：Cloudflare'],
+    ['Adding GitHub', '正在添加：GitHub'],
+    ['Enabling Cloudflare', '正在启用：Cloudflare'],
+    ['Applied GitHub', '已应用：GitHub'],
+    ['Apply GitHub', '应用：GitHub'],
+    ['Retry loading sign-in for Google', '重试加载登录：Google'],
+    ['Edit Weekly Audit in chat', '在对话中编辑：Weekly Audit'],
+    ['Alice and 2 others reacted with thumbs up', '表情回应（thumbs up）：Alice 及其他 2 人'],
+  ]) checkAria(input, expected);
+});
+
+test('IDE 2.9.0 agy extension commands, settings, and notifications are localized', () => {
+  for (const [input, expected] of [
+    ['Add to Antigravity Chat', '添加到 Antigravity 对话'],
+    ['Cancel / Stop Generation', '取消 / 停止生成'],
+    ['Undo Inline Diff Change', '撤销行内差异更改'],
+    ['Redo Inline Diff Change', '重做行内差异更改'],
+    ['Search / Pick Conversation', '搜索 / 选择对话'],
+    [
+      'Keybinding scheme for Antigravity shortcuts in VS Code.',
+      'VS Code 中 Antigravity 快捷键的按键绑定方案。',
+    ],
+    [
+      'Path to a PEM-encoded CA certificate file (for example, a corporate TLS inspection root CA) trusted by the Antigravity extension and language server alongside system root certificates.',
+      '由 Antigravity 扩展和语言服务器与系统根证书一并信任的 PEM 编码 CA 证书文件路径（例如企业 TLS 检测根证书）。',
+    ],
+    [
+      'Inline diffs work best with Auto Save off. Turn off Auto Save, or switch to side-by-side diffs.',
+      '行内差异在关闭自动保存时体验最佳。你可以关闭自动保存，或切换为并排差异视图。',
+    ],
+    ['Turn Off Auto Save', '关闭自动保存'],
+    ['Use Side-by-Side', '使用并排视图'],
+    ["Don't Show Again", '不再提示'],
+    ['Antigravity: Sign-in successful', 'Antigravity：登录成功'],
+    ['Antigravity: Signed out', 'Antigravity：已退出登录'],
+    ['Restart Agent Server', '重启智能体服务器'],
+    [
+      'Changing proxy or CA certificate settings requires reloading the window for Antigravity to apply them.',
+      '更改代理或 CA 证书设置后需要重新加载窗口，Antigravity 才会应用这些更改。',
+    ],
+  ]) {
+    const out = translate(input);
+    assert.equal(out, expected);
+    assert.equal(translate(out), out, `not idempotent for ${input}`);
+  }
+});
+
+test('check-update modal renders minimalist native self-update flow without progress bar and falls back cleanly on error or unwritable path', async () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  function createModalEnv(bridgeHandler) {
+    const timers = [];
+    function makeNode(tag) {
+      const attrs = new Map();
+      const listeners = new Map();
+      const el = {
+        tagName: tag.toUpperCase(),
+        nodeType: 1,
+        className: '',
+        disabled: false,
+        style: { setProperty(k, v) { this[k] = v; } },
+        children: [],
+        childNodes: [],
+        parentElement: null,
+        isConnected: true,
+        _text: '',
+        get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); },
+        set textContent(v) {
+          this._text = String(v);
+          if (v === '') {
+            for (const c of this.children) { c.parentElement = null; c.isConnected = false; }
+            this.children = [];
+            this.childNodes = [];
+          }
+        },
+        setAttribute(k, v) { attrs.set(k, String(v)); },
+        getAttribute(k) { return attrs.get(k) ?? null; },
+        hasAttribute(k) { return attrs.has(k); },
+        removeAttribute(k) { attrs.delete(k); },
+        append(...items) {
+          for (const item of items) {
+            if (typeof item === 'string') { this._text += item; continue; }
+            item.parentElement = this;
+            const setConn = (n, val) => { n.isConnected = val; for (const c of n.children || []) setConn(c, val); };
+            setConn(item, this.isConnected);
+            this.children.push(item);
+            this.childNodes.push(item);
+          }
+        },
+        appendChild(item) { this.append(item); return item; },
+        remove() {
+          if (this.parentElement) {
+            this.parentElement.children = this.parentElement.children.filter((c) => c !== this);
+            this.parentElement = null;
+          }
+          const disconnect = (n) => { n.isConnected = false; for (const c of n.children || []) disconnect(c); };
+          disconnect(this);
+        },
+        matches(sel) {
+          return sel.split(',').map((s) => s.trim()).some((part) => {
+            const m = part.match(/^\[([^\]]+)\]$/);
+            return m ? attrs.has(m[1]) : false;
+          });
+        },
+        querySelector(sel) {
+          for (const c of this.children) {
+            if (c.matches(sel)) return c;
+            const found = c.querySelector?.(sel);
+            if (found) return found;
+          }
+          return null;
+        },
+        querySelectorAll(sel) {
+          const out = [];
+          for (const c of this.children) {
+            if (c.matches(sel)) out.push(c);
+            out.push(...(c.querySelectorAll?.(sel) ?? []));
+          }
+          return out;
+        },
+        addEventListener(type, fn) {
+          if (!listeners.has(type)) listeners.set(type, []);
+          listeners.get(type).push(fn);
+        },
+        removeEventListener() {},
+        dispatch(type, event = {}) {
+          event.target ??= this;
+          event.preventDefault ??= () => {};
+          event.stopPropagation ??= () => {};
+          for (const fn of [...(listeners.get(type) ?? [])]) fn(event);
+        },
+        focus() {},
+      };
+      return el;
+    }
+
+    const body = makeNode('body');
+    const doc = {
+      nodeType: 9,
+      readyState: 'complete',
+      body,
+      head: makeNode('head'),
+      documentElement: { lang: 'en', dataset: {} },
+      createElement: (tag) => makeNode(tag),
+      createElementNS: (_ns, tag) => makeNode(tag),
+      querySelector: (sel) => body.querySelector(sel),
+      querySelectorAll: (sel) => body.querySelectorAll(sel),
+      createTreeWalker: () => ({ nextNode: () => null }),
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    const winListeners = new Map();
+    const win = {
+      innerWidth: 1280,
+      innerHeight: 800,
+      location: { pathname: '/', href: 'https://127.0.0.1:64728/' },
+      localStorage: { getItem: () => null, setItem() {} },
+      getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1', getPropertyValue: () => '' }),
+      addEventListener(type, fn) {
+        if (!winListeners.has(type)) winListeners.set(type, []);
+        winListeners.get(type).push(fn);
+      },
+      removeEventListener(type, fn) {
+        const arr = winListeners.get(type);
+        if (arr) winListeners.set(type, arr.filter((f) => f !== fn));
+      },
+      dispatchWindow(type) {
+        for (const fn of [...(winListeners.get(type) ?? [])]) fn({ type });
+      },
+      __antigravityHansBridge(raw) {
+        const req = JSON.parse(raw);
+        const resp = bridgeHandler(req.action);
+        queueMicrotask(() => win.__antigravityHansBridgeResolve(req.id, resp));
+      },
+    };
+    win.top = win;
+    const ctx = {
+      window: win,
+      document: doc,
+      getComputedStyle: win.getComputedStyle,
+      Node: { ELEMENT_NODE: 1, TEXT_NODE: 3, DOCUMENT_NODE: 9 },
+      NodeFilter: { SHOW_TEXT: 4, SHOW_ELEMENT: 1 },
+      MutationObserver: class { observe() {} disconnect() {} },
+      setTimeout(fn, delay) {
+        const entry = { fn, delay, cleared: false };
+        timers.push(entry);
+        return timers.length;
+      },
+      clearTimeout(id) {
+        if (timers[id - 1]) timers[id - 1].cleared = true;
+      },
+      setInterval: () => 1,
+      clearInterval() {},
+    };
+    vm.createContext(ctx);
+    vm.runInContext(
+      source.replace(
+        '  function run() {',
+        '  globalThis.testHooks = { showCheckUpdateDialog };\n  function run() {',
+      ),
+      ctx,
+    );
+    return { ctx, body, timers, win, winListeners };
+  }
+
+  // 1. 可一键更新路径：极简按钮状态流转（无进度条），且同词库指纹热重启收到 bridge-ready 后自动收尾
+  const actions = [];
+  let liveVersion = 'v0.5.5';
+  const stages = [
+    { ok: true, updateState: 'verifying', latestVersion: 'v0.5.6' },
+    { ok: true, updateState: 'installing', latestVersion: 'v0.5.6' },
+    { ok: true, updateState: 'restarting', latestVersion: 'v0.5.6' },
+  ];
+  const env1 = createModalEnv((action) => {
+    if (action === 'getStatus') return { ok: true, mode: 'dynamic', version: liveVersion };
+    actions.push(action);
+    if (action === 'checkUpdate') {
+      return {
+        ok: true,
+        currentVersion: 'v0.5.5',
+        latestVersion: 'v0.5.6',
+        releaseUrl: 'https://github.com/yuexps/Antigravity-Hans/releases/tag/v0.5.6',
+        hasUpdate: true,
+        canSelfUpdate: true,
+      };
+    }
+    if (action === 'startUpdate') return { ok: true, updateState: 'downloading' };
+    if (action === 'getUpdateStatus') return stages.shift() || { ok: true, updateState: 'restarting' };
+    return { ok: false, error: 'unexpected' };
+  });
+  env1.ctx.testHooks.showCheckUpdateDialog();
+  await flush();
+
+  const updateBtn = env1.body.querySelector('[data-hans-update-btn]');
+  const statusEl = env1.body.querySelector('[data-hans-update-status]');
+  assert.ok(updateBtn, 'canSelfUpdate=true 时应显示「立即更新」按钮');
+  assert.equal(updateBtn.textContent, '立即更新');
+  assert.equal(env1.body.querySelector('[role="progressbar"]'), null, '应保持极简原生风格，不渲染进度条');
+
+  updateBtn.dispatch('click');
+  await flush();
+  assert.equal(updateBtn.disabled, true);
+  assert.equal(updateBtn.textContent, '正在下载更新…');
+
+  const runNextPoll = async () => {
+    const t = env1.timers.findLast((item) => item.delay === 400 && !item.cleared);
+    assert.ok(t, '应调度下一次 400ms 状态轮询');
+    t.cleared = true;
+    t.fn();
+    await flush();
+  };
+  await runNextPoll();
+  assert.equal(updateBtn.textContent, '正在校验文件…');
+  await runNextPoll();
+  assert.equal(updateBtn.textContent, '正在替换程序…');
+  await runNextPoll();
+  assert.equal(updateBtn.textContent, '正在热重启新版本…');
+  assert.ok(statusEl.textContent.includes('不会重启 Antigravity'));
+  assert.deepEqual(actions, ['checkUpdate', 'startUpdate', 'getUpdateStatus', 'getUpdateStatus', 'getUpdateStatus']);
+
+  // 模拟新版二进制词库指纹相同、仅重建桥接并派发 bridge-ready：弹窗必须自动识别新版本并结束等待。
+  liveVersion = 'v0.5.6';
+  env1.win.__antigravityHansVersion = 'v0.5.6';
+  env1.win.dispatchWindow('antigravity-hans-bridge-ready');
+  await flush();
+  assert.equal(env1.body.querySelector('[data-hans-update-btn]'), null, '热重启完成后应移除更新按钮');
+  assert.ok(statusEl.textContent.includes('已更新至 v0.5.6'));
+  assert.ok(env1.body.textContent.includes('当前版本：v0.5.6'));
+  assert.equal(env1.timers.some((item) => !item.cleared && (item.delay === 400 || item.delay === 500)), false, '完成后不得遗留轮询定时器');
+
+  // 2. 错过旧进程 restarting 终态、轮询到新进程空状态时，应核对新版本并直接收尾，而非退回 downloading 死循环
+  const envMissed = createModalEnv((action) => {
+    if (action === 'checkUpdate') {
+      return { ok: true, currentVersion: 'v0.5.5', latestVersion: 'v0.5.6', releaseUrl: 'https://github.com/yuexps/Antigravity-Hans/releases/tag/v0.5.6', hasUpdate: true, canSelfUpdate: true };
+    }
+    if (action === 'startUpdate') return { ok: true, updateState: 'downloading' };
+    if (action === 'getUpdateStatus') return { ok: true, updateState: '' };
+    if (action === 'getStatus') return { ok: true, mode: 'dynamic', version: 'v0.5.6' };
+    return { ok: false };
+  });
+  envMissed.ctx.testHooks.showCheckUpdateDialog();
+  await flush();
+  envMissed.body.querySelector('[data-hans-update-btn]').dispatch('click');
+  await flush();
+  const missedPoll = envMissed.timers.findLast((item) => item.delay === 400 && !item.cleared);
+  missedPoll.cleared = true;
+  missedPoll.fn();
+  await flush();
+  await flush();
+  assert.equal(envMissed.body.querySelector('[data-hans-update-btn]'), null);
+  assert.ok(envMissed.body.querySelector('[data-hans-update-status]').textContent.includes('已更新至 v0.5.6'));
+  assert.equal(envMissed.timers.some((item) => !item.cleared && (item.delay === 400 || item.delay === 500)), false);
+
+  // 3. 热重启等待超出有界上限时，必须停止轮询并展示行内错误与重试按钮
+  const envTimeout = createModalEnv((action) => {
+    if (action === 'checkUpdate') {
+      return { ok: true, currentVersion: 'v0.5.5', latestVersion: 'v0.5.6', releaseUrl: 'https://github.com/yuexps/Antigravity-Hans/releases/tag/v0.5.6', hasUpdate: true, canSelfUpdate: true };
+    }
+    if (action === 'startUpdate') return { ok: true, updateState: 'restarting' };
+    if (action === 'getStatus') return { ok: true, mode: 'dynamic', version: 'v0.5.5' };
+    return { ok: false };
+  });
+  envTimeout.ctx.testHooks.showCheckUpdateDialog();
+  await flush();
+  const btnTimeout = envTimeout.body.querySelector('[data-hans-update-btn]');
+  btnTimeout.dispatch('click');
+  await flush();
+  for (let i = 0; i < 30; i++) {
+    const rt = envTimeout.timers.findLast((item) => item.delay === 500 && !item.cleared);
+    assert.ok(rt, `第 ${i + 1} 次重连检测定时器应存在`);
+    rt.cleared = true;
+    rt.fn();
+    await flush();
+  }
+  assert.equal(btnTimeout.disabled, false);
+  assert.equal(btnTimeout.textContent, '重试更新');
+  assert.ok(envTimeout.body.querySelector('[data-hans-update-status]').textContent.includes('超时'));
+  assert.equal(envTimeout.timers.some((item) => !item.cleared && item.delay === 500), false);
+
+  // 4. 更新失败时恢复按钮为「重试更新」并展示错误与发布页兜底
+  const envErr = createModalEnv((action) => {
+    if (action === 'checkUpdate') {
+      return { ok: true, currentVersion: 'v0.5.5', latestVersion: 'v0.5.6', releaseUrl: 'https://github.com/yuexps/Antigravity-Hans/releases/tag/v0.5.6', hasUpdate: true, canSelfUpdate: true };
+    }
+    if (action === 'startUpdate') return { ok: true, updateState: 'downloading' };
+    if (action === 'getUpdateStatus') return { ok: true, updateState: 'error', error: 'SHA-256 校验未通过' };
+    return { ok: false };
+  });
+  envErr.ctx.testHooks.showCheckUpdateDialog();
+  await flush();
+  const btnErr = envErr.body.querySelector('[data-hans-update-btn]');
+  btnErr.dispatch('click');
+  await flush();
+  const errTimer = envErr.timers.findLast((item) => item.delay === 400 && !item.cleared);
+  errTimer.fn();
+  await flush();
+  assert.equal(btnErr.disabled, false);
+  assert.equal(btnErr.textContent, '重试更新');
+  assert.ok(envErr.body.querySelector('[data-hans-update-status]').textContent.includes('SHA-256 校验未通过'));
+
+  // 3. 目录不可写时隐藏一键更新按钮并提示原因
+  const envRO = createModalEnv(() => ({
+    ok: true,
+    currentVersion: 'v0.5.5',
+    latestVersion: 'v0.5.6',
+    releaseUrl: 'https://github.com/yuexps/Antigravity-Hans/releases/tag/v0.5.6',
+    hasUpdate: true,
+    canSelfUpdate: false,
+    selfUpdateReason: '当前程序所在目录无写入权限，请前往发布页手动下载替换',
+  }));
+  envRO.ctx.testHooks.showCheckUpdateDialog();
+  await flush();
+  assert.equal(envRO.body.querySelector('[data-hans-update-btn]'), null);
+  assert.ok(envRO.body.textContent.includes('当前程序所在目录无写入权限'));
+});
+
+
+test('2.38.0 desktop settings, automation, seasonal and voice controls are localized', () => {
+  for (const [raw, expected] of [
+    ["Hide name and email", "隐藏姓名和邮箱"],
+    ["Hide your name, email, and profile photo from the greeting, settings, and feedback screens.", "在欢迎界面、设置和反馈页面隐藏你的姓名、邮箱和头像。"],
+    ["Send after the current tool call.", "在当前工具调用结束后发送。"],
+    ["Seasonal touches", "节日效果"],
+    ["Small holiday details through Jan 1", "节日装饰效果持续至 1 月 1 日"],
+    ["Runs in", "运行对话"],
+    ["Same conversation each run", "每次在同一对话中运行"],
+    ["New conversation each run", "每次新建对话"],
+    ["Each run continues this automation’s latest unarchived conversation, or starts one if there is none.", "每次运行都会继续此自动化中最近一个未归档的对话。如果没有可继续的对话，则会新建对话。"],
+    ["Change conversation", "更改运行对话"],
+    ["Hide snow", "隐藏飘雪"],
+    ["Hide Seasonal Touches", "隐藏节日效果"],
+    ["Compacted since the last response; counts update after the next one.", "自上次回复后已压缩上下文，计数将在下一次回复后更新。"],
+    ["Rate call", "评价通话"],
+    ["Good voice call", "语音通话体验良好"],
+    ["Bad voice call", "语音通话体验不佳"],
+    ["Thanks for the feedback", "感谢你的反馈"],
+    ["Voice dictation error", "语音听写错误"],
+    ["Dismiss voice dictation error", "关闭语音听写错误提示"],
+    ["Permission was denied. Allow microphone access in your browser or system settings and try again.", "麦克风权限被拒绝。请在浏览器或系统设置中允许访问麦克风，然后重试。"],
+    ["No microphone was found. Connect or enable an audio input device and try again.", "未找到麦克风。请连接或启用音频输入设备，然后重试。"],
+    ["Could not access your microphone. Make sure no other app is using it and try again.", "无法访问麦克风。请确认没有其他应用在使用它，然后重试。"],
+    ["Your sign-in session expired. Sign in again to use voice dictation.", "登录会话已过期。请重新登录后使用语音听写。"],
+    ["Voice dictation is temporarily busy or another session is active. Close other dictation sessions or try again in a moment.", "语音听写暂时繁忙，或有其他听写会话正在运行。请关闭其他听写会话或稍后重试。"],
+    ["Voice dictation is unavailable right now. Check your permissions or try again later.", "语音听写目前不可用。请检查权限或稍后重试。"],
+    ["Voice dictation timed out. Please try again.", "语音听写超时。请重试。"],
+    ["Voice dictation lost connection. Check your network and try again.", "语音听写连接已断开。请检查网络后重试。"],
+    ["Voice dictation failed. Please try again.", "语音听写失败。请重试。"],
+  ]) {
+    assert.equal(translate(raw), expected, raw);
+    assert.equal(translate(expected), expected, raw);
+  }
+  assert.equal(translate('Interrupt the agent and send immediately.'), '打断智能体并立即发送。');
+});
+
+test('2.38.0 automation summary localizes its fixed parts and preserves model names', () => {
+  context.Node = { ELEMENT_NODE: 1, TEXT_NODE: 3 };
+  function translateIn(raw, testId) {
+    const parentElement = { closest: selector => selector === '[data-testid="' + testId + '"]' ? parentElement : null };
+    const node = { nodeType: 3, nodeValue: raw, parentElement };
+    context.translateNodeForTest(node);
+    node.__zh_patched = false;
+    context.translateNodeForTest(node);
+    return node.nodeValue;
+  }
+  const name = 'New Conversation · Research & Dev';
+  assert.equal(translateIn(name + ' · This computer · Same conversation', 'automation-model-value'),
+    name + ' · 此电脑 · 同一对话');
+  assert.equal(translateIn('in the same conversation', 'automation-settings'), '在同一对话中运行');
+  assert.equal(translateIn('in the same conversation', 'elsewhere'), 'in the same conversation');
+});
+
+
+test('legacy and tabbed file sidebars keep file tree names without skipping sidebar controls', () => {
+  context.Node = { ELEMENT_NODE: 1, TEXT_NODE: 3 };
+  const nameSelector = '[role="treeitem"] [data-testid="file-tree-node-icon"] + div';
+  const tabSelector = '[data-testid="tab-file-tree-sidebar"] [role="treeitem"]';
+  for (const tabbed of [false, true]) {
+    for (const name of ['docs', 'Docs', 'models', 'New Conversation', 'Open File']) {
+      const label = {
+        nodeType: 1,
+        closest: (selector) => selector === nameSelector || (tabbed && selector.includes(tabSelector)) ? label : null,
+        getAttribute: (attr) => attr === 'title' ? name : null,
+        setAttribute: () => assert.fail('file or folder attributes must remain intact'),
+      };
+      const textNode = { nodeType: 3, nodeValue: name, parentElement: label };
+      context.translateElementForTest(label);
+      context.translateNodeForTest(textNode);
+      assert.equal(textNode.nodeValue, name);
+    }
+  }
+
+  for (const [raw, expected] of [['Docs', '文档'], ['Workspace', '工作区'], ['Refresh', '刷新']]) {
+    const control = { nodeType: 1, closest: () => null };
+    const textNode = { nodeType: 3, nodeValue: raw, parentElement: control };
+    context.translateNodeForTest(textNode);
+    assert.equal(textNode.nodeValue, expected);
+  }
 });

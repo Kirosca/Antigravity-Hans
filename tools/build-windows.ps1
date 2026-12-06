@@ -5,9 +5,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$overlayPath = Join-Path $repoRoot 'antigravity-hans-overlay.js'
-$swarmOverlayPath = Join-Path $repoRoot 'swarm-overlay.js'
+$overlayPath = Join-Path $repoRoot 'resources/antigravity-hans-overlay.js'
+$swarmOverlayPath = Join-Path $repoRoot 'resources/swarm-overlay.js'
 if ([System.IO.Path]::IsPathRooted($OutputPath)) {
     $resolvedOutput = [System.IO.Path]::GetFullPath($OutputPath)
 } else {
@@ -21,9 +23,10 @@ if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
 }
 
 $version = (Get-Content -LiteralPath (Join-Path $repoRoot 'VERSION') -Raw).Trim()
-if ($version -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') {
+if ($version -notmatch '^v([0-9]+\.[0-9]+\.[0-9]+)([.-][A-Za-z0-9.-]+)?$') {
     throw 'VERSION 格式无效，无法标记本地测试构建。'
 }
+$winresVersion = $Matches[1] + '.0'
 $overlayHash = (Get-FileHash -LiteralPath $overlayPath -Algorithm SHA256).Hash.ToLowerInvariant()
 $swarmOverlayHash = (Get-FileHash -LiteralPath $swarmOverlayPath -Algorithm SHA256).Hash.ToLowerInvariant()
 New-Item -ItemType Directory -Path $distDir -Force | Out-Null
@@ -33,10 +36,22 @@ $oldGoarch = $env:GOARCH
 $oldCgoEnabled = $env:CGO_ENABLED
 Push-Location $repoRoot
 try {
+    if (Get-Command node -ErrorAction SilentlyContinue) {
+        & node tools/build-overlay.mjs --check
+        if ($LASTEXITCODE -ne 0) {
+            throw '词库产物与源码不同步，请先运行 node tools/build-overlay.mjs。'
+        }
+    }
+    $env:GOOS = ''
+    $env:GOARCH = ''
+    & go run github.com/tc-hib/go-winres@v0.3.3 make --in tools/winres.json --arch amd64 --file-version $winresVersion --product-version $winresVersion
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warning '生成 Windows PE 资源失败，将继续构建。'
+    }
     $env:GOOS = 'windows'
     $env:GOARCH = 'amd64'
     $env:CGO_ENABLED = '0'
-    & go build -trimpath -buildvcs=false -ldflags "-s -w -X main.Version=$version-local" -o $temporaryPath .
+    & go build -trimpath -buildvcs=false -ldflags "-w -X main.Version=$version-local" -o $temporaryPath .
     if ($LASTEXITCODE -ne 0) {
         throw "Go 构建失败，退出码：$LASTEXITCODE"
     }
@@ -54,6 +69,7 @@ try {
     $env:GOOS = $oldGoos
     $env:GOARCH = $oldGoarch
     $env:CGO_ENABLED = $oldCgoEnabled
+    Get-ChildItem -LiteralPath $repoRoot -Filter 'rsrc_windows_*.syso' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
     Pop-Location
     if (Test-Path -LiteralPath $temporaryPath) {
         Remove-Item -LiteralPath $temporaryPath
