@@ -1,6 +1,6 @@
 (() => {
   if (typeof window === 'undefined') return;
-  const fingerprint = window.__antigravityZhPatchRequestedFingerprint || 'app-2.38.0-20261206-r34';
+  const fingerprint = window.__antigravityZhPatchRequestedFingerprint || 'app-2.38.0-20261207-r35';
   if (window.__antigravityZhPatchInstalled === true && window.__observedDocument === document && window.__antigravityZhPatchFingerprint === fingerprint) return;
   const updating = window.__antigravityZhPatchInstalled === true && window.__observedDocument === document;
   if (typeof window.__antigravityZhPatchCleanup === 'function') window.__antigravityZhPatchCleanup();
@@ -10972,8 +10972,84 @@ function translateTextValue(node) {
       }
     }
 
+    function isValidHostCandidate(el) {
+      if (!el || !el.isConnected) return false;
+      const r = el.getBoundingClientRect();
+      if (r.width < 180 || r.height < 28 || r.height > 460) return false;
+      if (r.bottom <= 0 || r.right <= 0) return false;
+      return true;
+    }
+
+    function findHostInputBox() {
+      // 1. 一级：官方精确主 ID
+      const exact = document.getElementById('antigravity.agentSidePanelInputBox');
+      if (exact && exact.isConnected) return exact;
+
+      // 2. 二级：语义 ID / data-testid 兜底（应对官方微调 ID 命名）
+      const semanticSelectors = [
+        '[id*="agentSidePanelInputBox" i]',
+        '[id*="agentInputBox" i]',
+        '[id*="chatInputBox" i]',
+        '[data-testid*="agent-input" i]',
+        '[data-testid*="chat-input" i]',
+        '[data-testid*="composer" i]',
+      ];
+      for (const sel of semanticSelectors) {
+        const list = document.querySelectorAll(sel);
+        for (const el of list) {
+          if (el.closest('[data-agy-hans-ui], .monaco-editor, .xterm, .quick-input-widget')) continue;
+          if (!el.querySelector('[contenteditable="true"], textarea')) continue;
+          if (isValidHostCandidate(el)) return el;
+        }
+      }
+
+      // 3. 三级：结构特征兜底（按侧边栏聊天输入控件向上定位外层卡片容器）
+      const inputs = document.querySelectorAll('[contenteditable="true"][role="textbox"], [contenteditable="true"], textarea');
+      let best = null;
+      let bestScore = -1;
+      for (const inp of inputs) {
+        if (!inp.isConnected) continue;
+        if (inp.closest('[data-agy-hans-ui], .monaco-editor, .xterm, .quick-input-widget, [role="dialog"]')) continue;
+        const ir = inp.getBoundingClientRect();
+        if (ir.width < 120 || ir.height < 16 || ir.height > 360 || ir.bottom <= 0) continue;
+
+        const hintText = `${inp.getAttribute('aria-label') || ''} ${inp.getAttribute('placeholder') || ''} ${inp.getAttribute('data-placeholder') || ''}`;
+        const inAgentScope = !!inp.closest('[id*="agent" i], [id*="chat" i], [class*="agent" i], [class*="chat" i], [class*="composer" i]');
+        const hasChatHint = /ask|message|prompt|chat|agent|anything|输入|提问|对话|发送/i.test(hintText);
+        if (!inAgentScope && !hasChatHint) continue;
+
+        let card = inp.parentElement;
+        let chosen = null;
+        for (let depth = 0; depth < 6 && card && card !== document.body; depth += 1) {
+          if (isValidHostCandidate(card)) {
+            const cs = window.getComputedStyle(card);
+            const hasBorder = (parseFloat(cs.borderTopWidth) || 0) > 0 || (parseFloat(cs.borderBottomWidth) || 0) > 0;
+            const hasRadius = (parseFloat(cs.borderTopLeftRadius) || 0) >= 4 || (parseFloat(cs.borderTopRightRadius) || 0) >= 4;
+            if (hasBorder || hasRadius) {
+              chosen = card;
+              if (card.querySelector('button')) break;
+            }
+          }
+          card = card.parentElement;
+        }
+        if (!chosen) continue;
+
+        const cr = chosen.getBoundingClientRect();
+        let score = 0;
+        if (inAgentScope) score += 4;
+        if (hasChatHint) score += 3;
+        if (chosen.querySelector('button')) score += 2;
+        if (cr.top > window.innerHeight * 0.35) score += 2;
+        if (score > bestScore) {
+          bestScore = score;
+          best = chosen;
+        }
+      }
+      return best;
+    }
+
     function attachHost() {
-      const el = document.getElementById('antigravity.agentSidePanelInputBox');
+      const el = findHostInputBox();
       if (!el || !el.isConnected) {
         if (hostEl && !hostEl.isConnected) {
           unmountOverlays();
@@ -10991,6 +11067,10 @@ function translateTextValue(node) {
       ro?.disconnect();
       inputMo?.disconnect();
       hostEl = el;
+      if (el.id !== 'antigravity.agentSidePanelInputBox') {
+        const hostCs = window.getComputedStyle(el);
+        if (hostCs && hostCs.position === 'static') el.style.position = 'relative';
+      }
       inputEl = el.querySelector('[contenteditable="true"], textarea');
       lastTextLen = readLen(inputEl);
       ro = new ResizeObserver(() => { if (!destroyed) syncOverlays(false); });
