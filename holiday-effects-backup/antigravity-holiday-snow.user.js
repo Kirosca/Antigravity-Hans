@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Antigravity 同款节日与氛围特效 (25套主题通用版)
 // @namespace    https://github.com/Kirosca/antigravity-holiday-snow
-// @version      3.0.0
+// @version      3.1.0
 // @description  完整还原 Google Antigravity v2.38.0 节日限定特效（冬雪与冰霜），并内置 25 套纯 Canvas 程序化氛围主题（四季节日 / 光影材质 / 互动微生态 / 状态联动），支持打字与发送物理联动、Alt+S 快捷键与分类可视化面板实时切换。
 // @author       Kirosca
 // @homepageURL  https://github.com/Kirosca/antigravity-holiday-snow
@@ -269,8 +269,8 @@
       light: { haze: '22,163,74', h0: 0.12, h1: 0.045, speck: '21,128,61', sa: 0.55, branch: '22,163,74', ba: 0.7, rim: '34,197,94', ra: 0.38, style: 'twig' },
     },
     constellation: {
-      dark: { haze: '129,140,248', h0: 0.13, h1: 0.05, speck: '224,231,255', sa: 0.9, branch: '165,180,252', ba: 0.65, rim: '165,180,252', ra: 0.44, style: 'stardust' },
-      light: { haze: '79,70,229', h0: 0.12, h1: 0.045, speck: '67,56,202', sa: 0.75, branch: '79,70,229', ba: 0.6, rim: '99,102,241', ra: 0.4, style: 'stardust' },
+      dark: { haze: '99,102,241', h0: 0.16, h1: 0.06, speck: '224,231,255', sa: 0.95, branch: '186,230,253', ba: 0.8, rim: '165,180,252', ra: 0.48, style: 'starfield' },
+      light: { haze: '79,70,229', h0: 0.13, h1: 0.045, speck: '67,56,202', sa: 0.78, branch: '79,70,229', ba: 0.72, rim: '99,102,241', ra: 0.42, style: 'starfield' },
     },
     breath: {
       dark: { haze: '94,234,212', h0: 0.14, h1: 0.05, speck: '153,246,228', sa: 0.45, branch: '94,234,212', ba: 0.5, rim: '153,246,228', ra: 0.44, style: 'moon' },
@@ -497,20 +497,55 @@
     }
   }
 
+  function drawStarfieldCorner(ctx, seed, span, grow, palette) {
+    const rand = createRng(seed + 809);
+    // 极细天文星图经纬弧
+    ctx.strokeStyle = `rgba(${palette.branch},${0.18 * grow})`;
+    ctx.lineWidth = 0.65;
+    for (let i = 1; i <= 3; i++) {
+      const r = span * (0.24 * i);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0.06, Math.PI / 2 - 0.06);
+      ctx.stroke();
+    }
+    // 3 颗带微型十字星芒的角星
+    for (let i = 0; i < 3; i++) {
+      const d = (22 + rand() * 68) * (span / 175);
+      const a = 0.2 + rand() * (Math.PI / 2 - 0.4);
+      const x = Math.cos(a) * d, y = Math.sin(a) * d;
+      const sz = (3.5 + rand() * 3.5) * grow;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, sz * 1.9);
+      g.addColorStop(0, `rgba(${palette.speck},${0.65 * grow})`);
+      g.addColorStop(1, `rgba(${palette.speck},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, sz * 1.9, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = `rgba(${palette.speck},${0.7 * grow})`;
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(x - sz, y); ctx.lineTo(x + sz, y);
+      ctx.moveTo(x, y - sz); ctx.lineTo(x, y + sz);
+      ctx.stroke();
+    }
+  }
+
   function drawPrismCaustics(ctx, style, span, grow, palette) {
     if (style === 'prism') {
-      const cols = ['rgba(244,114,182,0.12)', 'rgba(250,204,21,0.1)', 'rgba(52,211,153,0.11)', 'rgba(56,189,248,0.12)', 'rgba(167,139,250,0.12)'];
-      for (let i = 0; i < cols.length; i++) {
-        ctx.fillStyle = cols[i];
-        ctx.globalAlpha = clamp01(grow);
-        ctx.beginPath();
-        ctx.moveTo(i * 14, 0);
-        ctx.lineTo(i * 14 + 24, 0);
-        ctx.lineTo(0, i * 14 + 24);
-        ctx.lineTo(0, i * 14);
-        ctx.closePath();
-        ctx.fill();
-      }
+      // 平滑斜向光学色散渐变光幕（无生硬色块）
+      const pg = ctx.createLinearGradient(0, 0, span * 0.85, span * 0.72);
+      pg.addColorStop(0, `rgba(255,255,255,${0.14 * grow})`);
+      pg.addColorStop(0.18, `rgba(56,189,248,${0.16 * grow})`);
+      pg.addColorStop(0.38, `rgba(167,139,250,${0.14 * grow})`);
+      pg.addColorStop(0.58, `rgba(244,114,182,${0.12 * grow})`);
+      pg.addColorStop(0.76, `rgba(250,204,21,${0.09 * grow})`);
+      pg.addColorStop(1, 'rgba(52,211,153,0)');
+      ctx.fillStyle = pg;
+      ctx.fillRect(0, 0, span, span);
+      // 青/粉双色错位微光边
+      ctx.strokeStyle = `rgba(56,189,248,${0.32 * grow})`;
+      ctx.lineWidth = 0.85;
+      ctx.beginPath(); ctx.moveTo(span * 0.85, 1.5); ctx.lineTo(14, 1.5); ctx.stroke();
+      ctx.strokeStyle = `rgba(244,114,182,${0.28 * grow})`;
+      ctx.beginPath(); ctx.moveTo(1.5, 14); ctx.lineTo(1.5, span * 0.7); ctx.stroke();
     } else if (style === 'caustics') {
       ctx.strokeStyle = `rgba(${palette.branch},${0.24 * grow})`;
       ctx.lineWidth = 0.85;
@@ -620,6 +655,8 @@
       drawSpiderWeb(ctx, scale, grow, palette);
     } else if (palette.style === 'ink') {
       drawInkBlots(ctx, seed, span, grow, palette);
+    } else if (palette.style === 'starfield') {
+      drawStarfieldCorner(ctx, seed, span, grow, palette);
     } else if (palette.style === 'prism' || palette.style === 'caustics' || palette.style === 'leak') {
       drawPrismCaustics(ctx, palette.style, span, grow, palette);
     }
@@ -1635,43 +1672,148 @@
     };
   }
 
-  // 4.13 棱镜色散光带
+  // 4.13 棱镜色散光带（RGB三通道色散边 + 斜向光谱折射光幕 + 柔焦光学光斑 + 发送分光扫边）
   function createPrismTopEngine() {
+    const rand = createRng(401);
+    const bokehs = [];
     let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let cornerDrop = new Float32Array(0);
     let sweep = -1, pulse = 0;
+
     return {
-      resize(w, h, r) { canvasW = w; canvasH = h; ridge = r; },
-      puff(_c, decay) { if (decay < 0.2) sweep = 0; else pulse = 0.8; },
-      hasActivePuffs() { return sweep >= 0 || pulse > 0.01; },
+      resize(w, h, r) {
+        canvasW = w; canvasH = h; ridge = r;
+        const len = Math.max(2, Math.round(ridge.w));
+        if (len !== cornerDrop.length) cornerDrop = buildCornerDropArray(len);
+        if (bokehs.length === 0 && canvasW > 0) {
+          const hues = [195, 225, 275, 325, 42, 162];
+          for (let i = 0; i < 8; i++) {
+            bokehs.push({
+              x: ridge.x + 28 + rand() * Math.max(20, ridge.w - 56),
+              y: ridge.y - 10 - rand() * 38,
+              vx: (rand() - 0.5) * 8,
+              r: 6 + rand() * 10,
+              hue: hues[i % hues.length],
+              ph: rand() * 6.28,
+            });
+          }
+        }
+      },
+      puff(_c, decay) {
+        if (decay < 0.2) sweep = 0;
+        else pulse = Math.min(1.2, pulse + 0.55);
+      },
+      hasActivePuffs() { return sweep >= 0 || pulse > 0.02; },
       stepAndDraw(ctx, timeSec, dt, isLight) {
         ctx.clearRect(0, 0, canvasW, canvasH);
-        if (canvasW <= 0 || ridge.w <= 40) return;
-        if (pulse > 0) pulse = Math.max(0, pulse - dt * 2.2);
-        if (sweep >= 0) { sweep += dt * 1.8; if (sweep > 1.2) sweep = -1; }
-        const x0 = ridge.x + 18, x1 = ridge.x + ridge.w - 18, span = x1 - x0;
-        const shift = (Math.sin(timeSec * 0.65) * 0.5 + 0.5) * span * 0.4;
-        const grad = ctx.createLinearGradient(x0 + shift - 60, ridge.y, x1 - shift + 60, ridge.y);
-        const a = (isLight ? 0.42 : 0.58) + pulse * 0.25;
-        grad.addColorStop(0, 'rgba(244,114,182,0)');
-        grad.addColorStop(0.2, `rgba(244,114,182,${a})`);
-        grad.addColorStop(0.4, `rgba(250,204,21,${a})`);
-        grad.addColorStop(0.6, `rgba(52,211,153,${a})`);
-        grad.addColorStop(0.8, `rgba(56,189,248,${a})`);
-        grad.addColorStop(1, 'rgba(167,139,250,0)');
-        ctx.fillStyle = grad;
-        ctx.fillRect(x0, ridge.y - 2.2, span, 2.6);
-        // 柔光晕
-        const g2 = ctx.createLinearGradient(0, ridge.y - 18, 0, ridge.y + 1);
-        g2.addColorStop(0, 'rgba(255,255,255,0)');
-        g2.addColorStop(1, isLight ? 'rgba(99,102,241,0.12)' : 'rgba(196,224,255,0.16)');
-        ctx.fillStyle = g2;
-        ctx.fillRect(x0, ridge.y - 18, span, 18);
+        const len = cornerDrop.length;
+        if (canvasW <= 0 || len <= 40) return;
+        if (pulse > 0) pulse = Math.max(0, pulse - dt * 2.1);
+        if (sweep >= 0) { sweep += dt * 1.65; if (sweep > 1.25) sweep = -1; }
+
+        const x0 = ridge.x + 16, x1 = ridge.x + len - 16, span = x1 - x0;
+
+        ctx.save();
+        if (!isLight) ctx.globalCompositeOperation = 'lighter';
+
+        // 1. 斜向三棱镜折射光幕（3道通透流动光谱扇面）
+        const beamDefs = [
+          { pos: 0.26, w: 96, rgb: '56,189,248', sp: 0.38, ph: 0 },
+          { pos: 0.52, w: 112, rgb: '167,139,250', sp: 0.31, ph: 1.9 },
+          { pos: 0.76, w: 88, rgb: '244,114,182', sp: 0.44, ph: 3.7 },
+        ];
+        for (const bm of beamDefs) {
+          const drift = Math.sin(timeSec * bm.sp + bm.ph) * (span * 0.08 + pulse * 14);
+          const bx = x0 + span * bm.pos + drift;
+          const tilt = 22 + Math.sin(timeSec * 0.5 + bm.ph) * 6 + pulse * 8;
+          const bh = 48 + pulse * 12;
+          const bg = ctx.createLinearGradient(bx + tilt, ridge.y - bh, bx, ridge.y + 1);
+          bg.addColorStop(0, `rgba(${bm.rgb},0)`);
+          bg.addColorStop(0.65, `rgba(${bm.rgb},${(isLight ? 0.11 : 0.15) + pulse * 0.07})`);
+          bg.addColorStop(1, `rgba(${bm.rgb},0)`);
+          ctx.fillStyle = bg;
+          ctx.beginPath();
+          ctx.moveTo(bx - bm.w * 0.5, ridge.y + 1);
+          ctx.lineTo(bx - bm.w * 0.18 + tilt, ridge.y - bh);
+          ctx.lineTo(bx + bm.w * 0.32 + tilt, ridge.y - bh);
+          ctx.lineTo(bx + bm.w * 0.5, ridge.y + 1);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // 2. 柔焦光学色散光斑
+        for (const bk of bokehs) {
+          if (dt > 0) {
+            bk.x += bk.vx * dt;
+            if (bk.x < x0 + 14 || bk.x > x1 - 14) bk.vx = -bk.vx;
+          }
+          const by = bk.y + Math.sin(timeSec * 0.9 + bk.ph) * 4;
+          const a = (isLight ? 0.08 : 0.12) * (0.55 + 0.45 * Math.sin(timeSec * 1.4 + bk.ph));
+          const g = ctx.createRadialGradient(bk.x, by, 0, bk.x, by, bk.r);
+          g.addColorStop(0, `hsla(${bk.hue}, 92%, ${isLight ? 52 : 74}%, ${a})`);
+          g.addColorStop(1, `hsla(${bk.hue}, 92%, 70%, 0)`);
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(bk.x, by, bk.r, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // 3. 贴合圆角顶边的 RGB 三通道光学色散光丝（Chromatic Edge）
+        const split = 0.85 + pulse * 1.45;
+        const channels = [
+          { dy: -split, dx: -split * 1.6, col: isLight ? 'rgba(236,72,153,0.52)' : 'rgba(244,114,182,0.68)' },
+          { dy: 0, dx: 0, col: isLight ? 'rgba(14,165,233,0.58)' : 'rgba(125,211,252,0.78)' },
+          { dy: split * 0.7, dx: split * 1.6, col: isLight ? 'rgba(16,185,129,0.45)' : 'rgba(110,231,183,0.62)' },
+        ];
+        const waveShift = Math.sin(timeSec * 0.8) * span * 0.18;
+        for (const ch of channels) {
+          const lg = ctx.createLinearGradient(x0 + waveShift, ridge.y, x1 + waveShift, ridge.y);
+          lg.addColorStop(0, 'rgba(255,255,255,0)');
+          lg.addColorStop(0.22, ch.col);
+          lg.addColorStop(0.5, isLight ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.88)');
+          lg.addColorStop(0.78, ch.col);
+          lg.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.strokeStyle = lg;
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          for (let i = 16; i < len - 16; i += 3) {
+            const px = ridge.x + i + ch.dx;
+            const py = ridge.y + cornerDrop[i] - 0.6 + ch.dy;
+            if (i === 16) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+
+        // 4. 发送消息时：白金主光束扫过并在尾迹裂变出彩虹光弧
         if (sweep >= 0) {
           const sx = x0 + span * sweep;
-          const sg = ctx.createRadialGradient(sx, ridge.y - 1, 0, sx, ridge.y - 1, 44);
-          sg.addColorStop(0, 'rgba(255,255,255,0.9)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
-          ctx.fillStyle = sg; ctx.fillRect(x0, ridge.y - 14, span, 16);
+          const tail = 95;
+          const rg = ctx.createLinearGradient(sx - tail, ridge.y, sx + 12, ridge.y);
+          rg.addColorStop(0, 'rgba(167,139,250,0)');
+          rg.addColorStop(0.25, 'rgba(167,139,250,0.62)');
+          rg.addColorStop(0.45, 'rgba(56,189,248,0.72)');
+          rg.addColorStop(0.65, 'rgba(52,211,153,0.72)');
+          rg.addColorStop(0.82, 'rgba(250,204,21,0.82)');
+          rg.addColorStop(0.95, 'rgba(255,255,255,0.95)');
+          rg.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.strokeStyle = rg;
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          for (let i = 16; i < len - 16; i += 3) {
+            const px = ridge.x + i;
+            if (px < sx - tail || px > sx + 14) continue;
+            const py = ridge.y + cornerDrop[i] - 0.8;
+            if (px <= sx - tail + 3) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+          // 亮白折射核心光斑
+          const core = ctx.createRadialGradient(sx, ridge.y - 1, 0, sx, ridge.y - 1, 22);
+          core.addColorStop(0, 'rgba(255,255,255,0.95)');
+          core.addColorStop(0.4, 'rgba(186,230,253,0.45)');
+          core.addColorStop(1, 'rgba(186,230,253,0)');
+          ctx.fillStyle = core;
+          ctx.beginPath(); ctx.arc(sx, ridge.y - 1, 22, 0, Math.PI * 2); ctx.fill();
         }
+
+        ctx.restore();
       },
     };
   }
@@ -1964,51 +2106,193 @@
     };
   }
 
-  // 4.21 星空星座连线
+  // 4.21 星空星座连线（双层深空星场 + 星等主星十字星芒 + 星座微面 + 打字/发送流星雨）
   function createConstellationTopEngine() {
     const rand = createRng(331);
+    const bgStars = [];
     const pts = [];
+    const meteors = [];
     let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
     let twinkleBoost = 0;
+
+    function spawnMeteor() {
+      if (canvasW <= 40) return;
+      const fromRight = rand() > 0.35;
+      meteors.push({
+        x: fromRight ? canvasW * (0.45 + rand() * 0.5) : canvasW * (0.05 + rand() * 0.45),
+        y: 6 + rand() * 24,
+        vx: (fromRight ? -1 : 1) * (150 + rand() * 110),
+        vy: 42 + rand() * 34,
+        len: 28 + rand() * 26,
+        life: 0,
+        max: 0.48 + rand() * 0.25,
+      });
+    }
+
+    function drawFourPointStar(ctx, x, y, r, color, alpha) {
+      ctx.save();
+      ctx.globalAlpha = clamp01(alpha);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r * 3.2);
+      g.addColorStop(0, color);
+      g.addColorStop(0.35, color.replace('1)', '0.32)'));
+      g.addColorStop(1, color.replace('1)', '0)'));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, r * 3.2, 0, Math.PI * 2); ctx.fill();
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(x - r * 2.2, y); ctx.lineTo(x + r * 2.2, y);
+      ctx.moveTo(x, y - r * 2.2); ctx.lineTo(x, y + r * 2.2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     return {
       resize(w, h, r) {
         canvasW = w; canvasH = h; ridge = r;
+        if (bgStars.length === 0 && canvasW > 0) {
+          for (let i = 0; i < 28; i++) {
+            bgStars.push({
+              x: 12 + rand() * Math.max(10, canvasW - 24),
+              y: 6 + rand() * Math.max(10, ridge.y - 12),
+              r: 0.45 + rand() * 0.55,
+              ph: rand() * 6.28,
+              freq: 0.8 + rand() * 1.6,
+              tint: rand() > 0.72 ? 'warm' : rand() > 0.4 ? 'blue' : 'white',
+            });
+          }
+        }
         if (pts.length === 0 && canvasW > 0) {
-          for (let i = 0; i < 16; i++) {
-            pts.push({ x: 20 + rand() * Math.max(10, canvasW - 40), y: 12 + rand() * Math.max(10, ridge.y - 18), vx: (rand() - 0.5) * 10, vy: (rand() - 0.5) * 6, r: 1 + rand() * 1.1, ph: rand() * 6 });
+          for (let i = 0; i < 20; i++) {
+            const major = i < 4;
+            pts.push({
+              x: 22 + rand() * Math.max(10, canvasW - 44),
+              y: 12 + rand() * Math.max(10, ridge.y - 20),
+              vx: (rand() - 0.5) * (major ? 6 : 11),
+              vy: (rand() - 0.5) * (major ? 4 : 6.5),
+              r: major ? 2.1 : 0.9 + rand() * 0.9,
+              major,
+              ph: rand() * 6.28,
+              tint: i % 5 === 0 ? 'warm' : i % 3 === 0 ? 'cyan' : 'indigo',
+            });
           }
         }
       },
-      puff(_c, decay) { twinkleBoost = decay < 0.2 ? 1.0 : 0.45; },
-      hasActivePuffs() { return twinkleBoost > 0.02; },
+      puff(_c, decay) {
+        twinkleBoost = decay < 0.2 ? 1.1 : 0.5;
+        if (decay < 0.2) {
+          spawnMeteor();
+          spawnMeteor();
+          if (rand() < 0.65) spawnMeteor();
+        } else if (rand() < 0.35) {
+          spawnMeteor();
+        }
+      },
+      hasActivePuffs() { return twinkleBoost > 0.02 || meteors.length > 0; },
       stepAndDraw(ctx, timeSec, dt, isLight) {
         ctx.clearRect(0, 0, canvasW, canvasH);
         if (canvasW <= 0) return;
-        if (twinkleBoost > 0) twinkleBoost = Math.max(0, twinkleBoost - dt * 1.5);
-        const rgb = isLight ? '79,70,229' : '199,210,254';
+        if (twinkleBoost > 0) twinkleBoost = Math.max(0, twinkleBoost - dt * 1.35);
+
+        const lineRgb = isLight ? '79,70,229' : '165,180,252';
+        const tintCol = (tint, alpha = 1) => {
+          if (isLight) {
+            if (tint === 'warm') return `rgba(217,119,6,${alpha})`;
+            if (tint === 'cyan') return `rgba(2,132,199,${alpha})`;
+            return `rgba(67,56,202,${alpha})`;
+          }
+          if (tint === 'warm') return `rgba(254,243,199,${alpha})`;
+          if (tint === 'cyan') return `rgba(186,230,253,${alpha})`;
+          return `rgba(224,231,255,${alpha})`;
+        };
+
+        // 1. 远景深空星尘
+        for (const s of bgStars) {
+          const a = (0.16 + 0.32 * (0.5 + 0.5 * Math.sin(timeSec * s.freq + s.ph))) * (isLight ? 0.75 : 1);
+          ctx.fillStyle = tintCol(s.tint, a);
+          ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // 2. 更新前景星座星点位置
         for (const p of pts) {
           if (dt > 0) {
             p.x += p.vx * dt; p.y += p.vy * dt;
-            if (p.x < 14 || p.x > canvasW - 14) p.vx = -p.vx;
-            if (p.y < 10 || p.y > ridge.y - 6) p.vy = -p.vy;
+            if (p.x < 16 || p.x > canvasW - 16) p.vx = -p.vx;
+            if (p.y < 10 || p.y > ridge.y - 8) p.vy = -p.vy;
           }
         }
-        ctx.lineWidth = 0.7;
+
+        // 3. 星座连线 + 紧凑小三角微面
+        const maxDist = 86;
+        const adj = Array.from({ length: pts.length }, () => []);
+        ctx.lineWidth = 0.75;
         for (let i = 0; i < pts.length; i++) {
           for (let j = i + 1; j < pts.length; j++) {
             const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
-            if (d < 68) {
-              ctx.strokeStyle = `rgba(${rgb},${clamp01((1 - d / 68) * (0.38 + twinkleBoost * 0.35))})`;
+            if (d < maxDist) {
+              adj[i].push(j);
+              const strength = 1 - d / maxDist;
+              const lg = ctx.createLinearGradient(pts[i].x, pts[i].y, pts[j].x, pts[j].y);
+              const la = clamp01(strength * (0.42 + twinkleBoost * 0.36));
+              lg.addColorStop(0, tintCol(pts[i].tint, la));
+              lg.addColorStop(1, tintCol(pts[j].tint, la));
+              ctx.strokeStyle = lg;
               ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[j].x, pts[j].y); ctx.stroke();
             }
           }
         }
-        ctx.fillStyle = `rgb(${rgb})`;
-        for (const p of pts) {
-          ctx.globalAlpha = clamp01(0.45 + 0.45 * Math.sin(timeSec * 2.4 + p.ph) + twinkleBoost * 0.3);
-          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        // 极淡星座几何三角面
+        ctx.fillStyle = `rgba(${lineRgb},${(isLight ? 0.035 : 0.048) + twinkleBoost * 0.03})`;
+        for (let i = 0; i < pts.length; i++) {
+          const list = adj[i];
+          for (let a = 0; a < list.length; a++) {
+            for (let b = a + 1; b < list.length; b++) {
+              const j = list[a], k = list[b];
+              if (Math.hypot(pts[j].x - pts[k].x, pts[j].y - pts[k].y) < maxDist * 0.85) {
+                ctx.beginPath();
+                ctx.moveTo(pts[i].x, pts[i].y);
+                ctx.lineTo(pts[j].x, pts[j].y);
+                ctx.lineTo(pts[k].x, pts[k].y);
+                ctx.closePath();
+                ctx.fill();
+              }
+            }
+          }
         }
-        ctx.globalAlpha = 1;
+
+        // 4. 绘制星座星点（主星带十字星芒 ✦）
+        for (const p of pts) {
+          const tw = 0.52 + 0.48 * Math.sin(timeSec * (p.major ? 1.8 : 2.6) + p.ph);
+          const alpha = clamp01(tw + twinkleBoost * 0.35);
+          if (p.major) {
+            drawFourPointStar(ctx, p.x, p.y, p.r, tintCol(p.tint, 1), alpha);
+          } else {
+            ctx.fillStyle = tintCol(p.tint, alpha);
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+
+        // 5. 斜向流星尾迹
+        for (let i = meteors.length - 1; i >= 0; i--) {
+          const m = meteors[i];
+          if (dt > 0) {
+            m.life += dt;
+            if (m.life > m.max) { meteors.splice(i, 1); continue; }
+            m.x += m.vx * dt; m.y += m.vy * dt;
+          }
+          const t = m.life / m.max;
+          const alpha = Math.sin(t * Math.PI);
+          const spd = Math.hypot(m.vx, m.vy) || 1;
+          const tx = m.x - (m.vx / spd) * m.len;
+          const ty = m.y - (m.vy / spd) * m.len;
+          const mg = ctx.createLinearGradient(m.x, m.y, tx, ty);
+          mg.addColorStop(0, isLight ? `rgba(79,70,229,${alpha})` : `rgba(255,255,255,${alpha})`);
+          mg.addColorStop(0.35, isLight ? `rgba(56,189,248,${alpha * 0.55})` : `rgba(186,230,253,${alpha * 0.65})`);
+          mg.addColorStop(1, 'rgba(186,230,253,0)');
+          ctx.strokeStyle = mg; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(tx, ty); ctx.stroke();
+        }
       },
     };
   }
@@ -2268,7 +2552,7 @@
       topRaf = 0;
       if (destroyed || document.hidden || !isIntersecting || !globalCfg.enableTop) { topLastDraw = topPrevTs = 0; return; }
       if (needsFixedTop) syncFixedTopRect();
-      const fastTheme = ['rain', 'circuit', 'fireworks', 'wave', 'cat', 'liquid', 'momentum'].includes(currentThemeId);
+      const fastTheme = ['rain', 'circuit', 'fireworks', 'wave', 'cat', 'liquid', 'momentum', 'prism', 'constellation'].includes(currentThemeId);
       if (fastTheme || topEngine.hasActivePuffs() || topLastDraw === 0 || ts - topLastDraw >= 33) {
         const dt = topPrevTs > 0 ? Math.min(0.05, (ts - topPrevTs) / 1000) : 0.016;
         topLastDraw = topPrevTs = ts;
