@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Antigravity 同款节日与氛围特效 (28套主题通用版)
 // @namespace    https://github.com/Kirosca/antigravity-holiday-snow
-// @version      3.3.0
+// @version      3.4.0
 // @description  完整还原 Google Antigravity v2.38.0 节日限定特效（冬雪与冰霜），并内置 28 套纯 Canvas 程序化氛围主题（四季节日 / 光影材质 / 互动微生态 / 状态联动），支持打字与发送物理联动、Alt+S 快捷键与分类可视化面板实时切换。
 // @author       Kirosca
 // @homepageURL  https://github.com/Kirosca/antigravity-holiday-snow
@@ -51,7 +51,7 @@
     { id: 'sand', cat: '互动生态', icon: '⏳', name: '重力细沙流', desc: '暖金微型沙丘随打字流淌 + 发送卷沙雾' },
     { id: 'cat', cat: '互动生态', icon: '🐱', name: '漫步小猫', desc: '极简小猫在顶边散步打盹 + 打字小跑轻跳' },
     { id: 'grass', cat: '互动生态', icon: '🌿', name: '微风草叶', desc: '顶边细嫩草叶随风轻摆 + 发送压弯回弹' },
-    { id: 'constellation', cat: '互动生态', icon: '⭐', name: '星空连线 (第三版)', desc: '双层深空星场 + 十字星芒 + 流星（无几何面）' },
+    { id: 'constellation', cat: '互动生态', icon: '⭐', name: '星空连线 (第三版)', desc: '北斗七星 + 北极星 + 极简连线(≤7) + 流星' },
     { id: 'constellation_v2', cat: '互动生态', icon: '⭐', name: '星空连线 (第二版)', desc: '双层深空星场 + 十字星芒 + 流星 + 星座几何面' },
     // 状态联动
     { id: 'breath', cat: '状态联动', icon: '🫁', name: '专注呼吸灯', desc: '4秒吸气4秒呼气柔和律动光带，放松护眼' },
@@ -2135,14 +2135,28 @@
     };
   }
 
-  // 4.21 星空星座连线（双层深空星场 + 星等主星十字星芒 + 星座微面 + 打字/发送流星雨）
+  // 4.21 星空星座连线（第三版：北斗七星 + 北极星 + ≤7极简连线 + 流星；第二版：完整星座 + 几何面）
   function createConstellationTopEngine(withTriangles = false) {
+    const isV3 = !withTriangles;
     const rand = createRng(331);
     const bgStars = [];
     const pts = [];
     const meteors = [];
     let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
     let twinkleBoost = 0;
+
+    // 北斗七星归一化坐标（左斗柄 -> 右斗身，斗口指向右上方北极星）
+    const BIG_DIPPER = [
+      { u: 0.18, v: 0.56, r: 1.75, tint: 'cyan', name: '摇光' },
+      { u: 0.27, v: 0.44, r: 1.85, tint: 'white', name: '开阳' },
+      { u: 0.36, v: 0.48, r: 1.95, tint: 'white', name: '玉衡' },
+      { u: 0.45, v: 0.55, r: 1.55, tint: 'indigo', name: '天权' },
+      { u: 0.47, v: 0.78, r: 1.75, tint: 'cyan', name: '天玑' },
+      { u: 0.59, v: 0.75, r: 1.85, tint: 'cyan', name: '天璇' },
+      { u: 0.61, v: 0.47, r: 2.05, tint: 'warm', name: '天枢' },
+    ];
+    const DIPPER_EDGES = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]];
+    const POLARIS = { u: 0.78, v: 0.18, r: 2.55, tint: 'warm' };
 
     function spawnMeteor() {
       if (canvasW <= 40) return;
@@ -2161,18 +2175,18 @@
     function drawFourPointStar(ctx, x, y, r, color, alpha) {
       ctx.save();
       ctx.globalAlpha = clamp01(alpha);
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r * 3.2);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r * 3.4);
       g.addColorStop(0, color);
-      g.addColorStop(0.35, color.replace('1)', '0.32)'));
+      g.addColorStop(0.35, color.replace('1)', '0.34)'));
       g.addColorStop(1, color.replace('1)', '0)'));
       ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(x, y, r * 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y, r * 3.4, 0, Math.PI * 2); ctx.fill();
 
       ctx.strokeStyle = color;
       ctx.lineWidth = 0.85;
       ctx.beginPath();
-      ctx.moveTo(x - r * 2.2, y); ctx.lineTo(x + r * 2.2, y);
-      ctx.moveTo(x, y - r * 2.2); ctx.lineTo(x, y + r * 2.2);
+      ctx.moveTo(x - r * 2.4, y); ctx.lineTo(x + r * 2.4, y);
+      ctx.moveTo(x, y - r * 2.4); ctx.lineTo(x, y + r * 2.4);
       ctx.stroke();
       ctx.restore();
     }
@@ -2181,7 +2195,7 @@
       resize(w, h, r) {
         canvasW = w; canvasH = h; ridge = r;
         if (bgStars.length === 0 && canvasW > 0) {
-          for (let i = 0; i < 28; i++) {
+          for (let i = 0; i < (isV3 ? 24 : 28); i++) {
             bgStars.push({
               x: 12 + rand() * Math.max(10, canvasW - 24),
               y: 6 + rand() * Math.max(10, ridge.y - 12),
@@ -2193,14 +2207,15 @@
           }
         }
         if (pts.length === 0 && canvasW > 0) {
-          for (let i = 0; i < 20; i++) {
-            const major = i < 4;
+          const count = isV3 ? 10 : 20;
+          for (let i = 0; i < count; i++) {
+            const major = !isV3 && i < 4;
             pts.push({
               x: 22 + rand() * Math.max(10, canvasW - 44),
               y: 12 + rand() * Math.max(10, ridge.y - 20),
-              vx: (rand() - 0.5) * (major ? 6 : 11),
-              vy: (rand() - 0.5) * (major ? 4 : 6.5),
-              r: major ? 2.1 : 0.9 + rand() * 0.9,
+              vx: (rand() - 0.5) * (major ? 6 : 9.5),
+              vy: (rand() - 0.5) * (major ? 4 : 5.5),
+              r: major ? 2.1 : 0.85 + rand() * 0.85,
               major,
               ph: rand() * 6.28,
               tint: i % 5 === 0 ? 'warm' : i % 3 === 0 ? 'cyan' : 'indigo',
@@ -2229,10 +2244,12 @@
           if (isLight) {
             if (tint === 'warm') return `rgba(217,119,6,${alpha})`;
             if (tint === 'cyan') return `rgba(2,132,199,${alpha})`;
+            if (tint === 'white') return `rgba(51,65,85,${alpha})`;
             return `rgba(67,56,202,${alpha})`;
           }
           if (tint === 'warm') return `rgba(254,243,199,${alpha})`;
           if (tint === 'cyan') return `rgba(186,230,253,${alpha})`;
+          if (tint === 'white') return `rgba(248,250,252,${alpha})`;
           return `rgba(224,231,255,${alpha})`;
         };
 
@@ -2243,7 +2260,78 @@
           ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
         }
 
-        // 2. 更新前景星座星点位置
+        // 2. 第三版专属：北斗七星 + 北极星（Polaris）真实星图
+        if (isV3 && ridge.w > 160) {
+          const boxW = Math.min(ridge.w - 40, 440);
+          const ox = ridge.x + (ridge.w - boxW) * 0.5;
+          const oy = 6;
+          const boxH = Math.max(56, ridge.y - 14);
+          const swayY = Math.sin(timeSec * 0.55) * 1.2;
+
+          const dipperPts = BIG_DIPPER.map((st, idx) => ({
+            x: ox + st.u * boxW,
+            y: oy + st.v * boxH + swayY * (idx % 2 === 0 ? 1 : -0.6),
+            r: st.r,
+            tint: st.tint,
+          }));
+          const polarisPt = {
+            x: ox + POLARIS.u * boxW,
+            y: oy + POLARIS.v * boxH - swayY * 0.5,
+            r: POLARIS.r,
+            tint: POLARIS.tint,
+          };
+
+          // 北斗七星连线
+          ctx.lineWidth = 0.85;
+          for (const [aIdx, bIdx] of DIPPER_EDGES) {
+            const pa = dipperPts[aIdx], pb = dipperPts[bIdx];
+            const isClosing = aIdx === 6 && bIdx === 3;
+            const la = clamp01((isClosing ? 0.24 : 0.46) + twinkleBoost * 0.32);
+            const lg = ctx.createLinearGradient(pa.x, pa.y, pb.x, pb.y);
+            lg.addColorStop(0, tintCol(pa.tint, la));
+            lg.addColorStop(1, tintCol(pb.tint, la));
+            ctx.strokeStyle = lg;
+            ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+          }
+
+          // 天枢 -> 北极星 极淡寻北引导虚线
+          ctx.save();
+          if (typeof ctx.setLineDash === 'function') ctx.setLineDash([2, 4]);
+          ctx.strokeStyle = tintCol('warm', clamp01(0.22 + twinkleBoost * 0.25));
+          ctx.lineWidth = 0.7;
+          ctx.beginPath();
+          ctx.moveTo(dipperPts[6].x, dipperPts[6].y);
+          ctx.lineTo(polarisPt.x, polarisPt.y);
+          ctx.stroke();
+          ctx.restore();
+
+          // 绘制北斗七星 7 颗星
+          for (let i = 0; i < dipperPts.length; i++) {
+            const p = dipperPts[i];
+            const tw = 0.68 + 0.32 * Math.sin(timeSec * 1.7 + i * 0.9);
+            const alpha = clamp01(tw + twinkleBoost * 0.3);
+            if (i === 2 || i === 6) {
+              drawFourPointStar(ctx, p.x, p.y, p.r, tintCol(p.tint, 1), alpha);
+            } else {
+              const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 2.6);
+              g.addColorStop(0, tintCol(p.tint, alpha));
+              g.addColorStop(1, tintCol(p.tint, 0));
+              ctx.fillStyle = g;
+              ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 2.6, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = tintCol(p.tint, alpha);
+              ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.85, 0, Math.PI * 2); ctx.fill();
+            }
+          }
+
+          // 绘制北极星（Polaris）：最亮暖金十字星芒 + 柔和光环
+          const pAlpha = clamp01(0.84 + 0.16 * Math.sin(timeSec * 1.3) + twinkleBoost * 0.2);
+          drawFourPointStar(ctx, polarisPt.x, polarisPt.y, polarisPt.r, tintCol('warm', 1), pAlpha);
+          ctx.strokeStyle = tintCol('warm', pAlpha * 0.22);
+          ctx.lineWidth = 0.65;
+          ctx.beginPath(); ctx.arc(polarisPt.x, polarisPt.y, polarisPt.r * 3.1, 0, Math.PI * 2); ctx.stroke();
+        }
+
+        // 3. 更新自由漂移星点
         for (const p of pts) {
           if (dt > 0) {
             p.x += p.vx * dt; p.y += p.vy * dt;
@@ -2252,27 +2340,51 @@
           }
         }
 
-        // 3. 星座连线 + 紧凑小三角微面
-        const maxDist = 86;
-        const adj = Array.from({ length: pts.length }, () => []);
-        ctx.lineWidth = 0.75;
-        for (let i = 0; i < pts.length; i++) {
-          for (let j = i + 1; j < pts.length; j++) {
-            const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
-            if (d < maxDist) {
-              adj[i].push(j);
-              const strength = 1 - d / maxDist;
-              const lg = ctx.createLinearGradient(pts[i].x, pts[i].y, pts[j].x, pts[j].y);
-              const la = clamp01(strength * (0.42 + twinkleBoost * 0.36));
-              lg.addColorStop(0, tintCol(pts[i].tint, la));
-              lg.addColorStop(1, tintCol(pts[j].tint, la));
-              ctx.strokeStyle = lg;
-              ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[j].x, pts[j].y); ctx.stroke();
+        // 4. 自由星点连线（第三版严格限制最多 ≤ 7 条稀疏连线；第二版保持完整连线+三角面）
+        const maxDist = isV3 ? 78 : 86;
+        if (isV3) {
+          const candidates = [];
+          for (let i = 0; i < pts.length; i++) {
+            for (let j = i + 1; j < pts.length; j++) {
+              const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+              if (d < maxDist) candidates.push({ i, j, d });
             }
           }
-        }
-        // 极淡星座几何三角面（仅第二版开启，第三版关闭）
-        if (withTriangles) {
+          candidates.sort((a, b) => a.d - b.d);
+          const deg = new Uint8Array(pts.length);
+          let drawn = 0;
+          ctx.lineWidth = 0.65;
+          for (const e of candidates) {
+            if (drawn >= 7) break;
+            if (deg[e.i] >= 2 || deg[e.j] >= 2) continue;
+            deg[e.i]++; deg[e.j]++; drawn++;
+            const pa = pts[e.i], pb = pts[e.j];
+            const strength = 1 - e.d / maxDist;
+            const la = clamp01(strength * (0.3 + twinkleBoost * 0.28));
+            const lg = ctx.createLinearGradient(pa.x, pa.y, pb.x, pb.y);
+            lg.addColorStop(0, tintCol(pa.tint, la));
+            lg.addColorStop(1, tintCol(pb.tint, la));
+            ctx.strokeStyle = lg;
+            ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+          }
+        } else {
+          const adj = Array.from({ length: pts.length }, () => []);
+          ctx.lineWidth = 0.75;
+          for (let i = 0; i < pts.length; i++) {
+            for (let j = i + 1; j < pts.length; j++) {
+              const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+              if (d < maxDist) {
+                adj[i].push(j);
+                const strength = 1 - d / maxDist;
+                const lg = ctx.createLinearGradient(pts[i].x, pts[i].y, pts[j].x, pts[j].y);
+                const la = clamp01(strength * (0.42 + twinkleBoost * 0.36));
+                lg.addColorStop(0, tintCol(pts[i].tint, la));
+                lg.addColorStop(1, tintCol(pts[j].tint, la));
+                ctx.strokeStyle = lg;
+                ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[j].x, pts[j].y); ctx.stroke();
+              }
+            }
+          }
           ctx.fillStyle = `rgba(${lineRgb},${(isLight ? 0.035 : 0.048) + twinkleBoost * 0.03})`;
           for (let i = 0; i < pts.length; i++) {
             const list = adj[i];
@@ -2292,7 +2404,7 @@
           }
         }
 
-        // 4. 绘制星座星点（主星带十字星芒 ✦）
+        // 5. 绘制自由星点
         for (const p of pts) {
           const tw = 0.52 + 0.48 * Math.sin(timeSec * (p.major ? 1.8 : 2.6) + p.ph);
           const alpha = clamp01(tw + twinkleBoost * 0.35);
@@ -2304,7 +2416,7 @@
           }
         }
 
-        // 5. 斜向流星尾迹
+        // 6. 斜向流星尾迹
         for (let i = meteors.length - 1; i >= 0; i--) {
           const m = meteors[i];
           if (dt > 0) {
