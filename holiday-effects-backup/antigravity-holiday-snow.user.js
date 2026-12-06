@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Antigravity 同款节日与氛围特效 (28套主题通用版)
+// @name         Antigravity 同款节日与氛围特效 (29套主题通用版)
 // @namespace    https://github.com/Kirosca/antigravity-holiday-snow
-// @version      3.5.2
-// @description  完整还原 Google Antigravity v2.38.0 节日限定特效（冬雪与冰霜），并内置 28 套纯 Canvas 程序化氛围主题（四季节日 / 光影材质 / 互动微生态 / 状态联动），支持打字与发送物理联动、Alt+S 快捷键与分类可视化面板实时切换。
+// @version      3.6.0
+// @description  完整还原 Google Antigravity v2.38.0 节日限定特效（冬雪与冰霜），并内置 29 套纯 Canvas 程序化氛围主题（四季节日 / 光影材质 / 互动微生态 / 状态联动），支持打字与发送物理联动、Alt+S 快捷键与分类可视化面板实时切换。
 // @author       Kirosca
 // @homepageURL  https://github.com/Kirosca/antigravity-holiday-snow
 // @downloadURL  https://raw.githubusercontent.com/Kirosca/antigravity-holiday-snow/main/antigravity-holiday-snow.user.js
@@ -53,6 +53,7 @@
     { id: 'grass', cat: '互动生态', icon: '🌿', name: '微风草叶', desc: '顶边细嫩草叶随风轻摆 + 发送压弯回弹' },
     { id: 'constellation', cat: '互动生态', icon: '⭐', name: '星空连线 (第三版)', desc: '深空星云 + 北斗七星与北极星 + 极简连线(≤7) + 流星' },
     { id: 'constellation_v2', cat: '互动生态', icon: '⭐', name: '星空连线 (第二版)', desc: '双层深空星场 + 十字星芒 + 流星 + 星座几何面' },
+    { id: 'solar', cat: '互动生态', icon: '🪐', name: '太阳系', desc: '2.5D 椭圆轨道 + 八大行星公转(含土星环/月球) + 太阳风与彗星' },
     // 状态联动
     { id: 'breath', cat: '状态联动', icon: '🫁', name: '专注呼吸灯', desc: '4秒吸气4秒呼气柔和律动光带，放松护眼' },
     { id: 'momentum', cat: '状态联动', icon: '🚀', name: '打字热力流', desc: '随打字速度从平静微蓝渐变至青绿暖金' },
@@ -279,6 +280,10 @@
     constellation_v2: {
       dark: { haze: '99,102,241', h0: 0.16, h1: 0.06, speck: '224,231,255', sa: 0.95, branch: '186,230,253', ba: 0.8, rim: '165,180,252', ra: 0.48, style: 'starfield' },
       light: { haze: '79,70,229', h0: 0.13, h1: 0.045, speck: '67,56,202', sa: 0.78, branch: '79,70,229', ba: 0.72, rim: '99,102,241', ra: 0.42, style: 'starfield' },
+    },
+    solar: {
+      dark: { haze: '251,191,36', h0: 0.14, h1: 0.05, speck: '254,240,138', sa: 0.75, branch: '253,186,116', ba: 0.75, rim: '252,211,77', ra: 0.44, style: 'solar_orbit' },
+      light: { haze: '217,119,6', h0: 0.13, h1: 0.045, speck: '180,83,9', sa: 0.68, branch: '217,119,6', ba: 0.7, rim: '217,119,6', ra: 0.4, style: 'solar_orbit' },
     },
     breath: {
       dark: { haze: '94,234,212', h0: 0.14, h1: 0.05, speck: '153,246,228', sa: 0.45, branch: '94,234,212', ba: 0.5, rim: '153,246,228', ra: 0.44, style: 'moon' },
@@ -686,6 +691,20 @@
       drawInkBlots(ctx, seed, span, grow, palette);
     } else if (palette.style === 'starfield') {
       drawStarfieldCorner(ctx, seed, span, grow, palette);
+    } else if (palette.style === 'solar_orbit') {
+      ctx.strokeStyle = `rgba(${palette.branch},${0.22 * grow})`;
+      ctx.lineWidth = 0.75;
+      const radii = [0.22, 0.42, 0.64];
+      for (let i = 0; i < radii.length; i++) {
+        const rr = span * radii[i];
+        ctx.beginPath();
+        ctx.arc(0, 0, rr, 0.05, Math.PI / 2 - 0.05);
+        ctx.stroke();
+        const a = 0.35 + i * 0.42;
+        const px = Math.cos(a) * rr, py = Math.sin(a) * rr;
+        ctx.fillStyle = `rgba(${palette.speck},${0.75 * grow})`;
+        ctx.beginPath(); ctx.arc(px, py, 1.5 + i * 0.45, 0, Math.PI * 2); ctx.fill();
+      }
     } else if (palette.style === 'prism' || palette.style === 'prism_classic' || palette.style === 'caustics' || palette.style === 'leak') {
       drawPrismCaustics(ctx, palette.style, span, grow, palette);
     }
@@ -2649,6 +2668,238 @@
     };
   }
 
+
+  // 4.26 太阳系主题（2.5D 椭圆轨道 + 太阳日冕 + 八大行星 + 地球月球 + 土星环 + 太阳风与彗星）
+  function createSolarSystemTopEngine() {
+    const rand = createRng(449);
+    const bgStars = [];
+    const comets = [];
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let boost = 0;
+    let windRadius = -1;
+    let simTime = 0;
+
+    // 八大行星配置（rxRatio 相对半宽，speed 为开普勒式内快外慢公转角速度）
+    const PLANETS = [
+      { name: 'mercury', rx: 0.12, r: 1.5, speed: 1.65, ph: 0.4, dark: '#cbd5e1', light: '#64748b' },
+      { name: 'venus',   rx: 0.19, r: 2.1, speed: 1.18, ph: 2.1, dark: '#fde68a', light: '#d97706' },
+      { name: 'earth',   rx: 0.27, r: 2.4, speed: 0.88, ph: 4.0, dark: '#38bdf8', light: '#0284c7', moon: true },
+      { name: 'mars',    rx: 0.35, r: 1.9, speed: 0.66, ph: 1.2, dark: '#fb923c', light: '#ea580c' },
+      { name: 'jupiter', rx: 0.50, r: 4.0, speed: 0.42, ph: 3.2, dark: '#f59e0b', light: '#b45309', band: true },
+      { name: 'saturn',  rx: 0.66, r: 3.4, speed: 0.30, ph: 5.4, dark: '#fcd34d', light: '#ca8a04', ring: true },
+      { name: 'uranus',  rx: 0.81, r: 2.5, speed: 0.21, ph: 0.9, dark: '#67e8f9', light: '#0891b2' },
+      { name: 'neptune', rx: 0.94, r: 2.4, speed: 0.15, ph: 2.8, dark: '#60a5fa', light: '#2563eb' },
+    ];
+
+    function spawnComet() {
+      if (canvasW <= 60) return;
+      const fromRight = rand() > 0.4;
+      comets.push({
+        x: fromRight ? canvasW - 12 : 12,
+        y: 10 + rand() * 24,
+        vx: (fromRight ? -1 : 1) * (135 + rand() * 80),
+        vy: 18 + rand() * 22,
+        life: 0,
+        max: 0.95 + rand() * 0.35,
+      });
+    }
+
+    return {
+      resize(w, h, r) {
+        canvasW = w; canvasH = h; ridge = r;
+        if (bgStars.length === 0 && canvasW > 0) {
+          for (let i = 0; i < 20; i++) {
+            bgStars.push({
+              x: 12 + rand() * Math.max(10, canvasW - 24),
+              y: 6 + rand() * Math.max(10, ridge.y - 12),
+              r: 0.5 + rand() * 0.55,
+              ph: rand() * 6.28,
+            });
+          }
+        }
+      },
+      puff(_c, decay) {
+        if (decay < 0.2) {
+          boost = 1.6;
+          windRadius = 4;
+          spawnComet();
+        } else {
+          boost = Math.min(1.0, boost + 0.35);
+        }
+      },
+      hasActivePuffs() { return boost > 0.02 || windRadius >= 0 || comets.length > 0; },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0 || ridge.w <= 80) return;
+        if (dt > 0) {
+          boost = Math.max(0, boost - dt * 1.15);
+          simTime += dt * (1 + boost * 1.9);
+          if (windRadius >= 0) {
+            windRadius += dt * 190;
+            if (windRadius > Math.min(ridge.w * 0.55, 290)) windRadius = -1;
+          }
+        }
+
+        const cx = ridge.x + ridge.w * 0.5;
+        const cy = ridge.y * 0.50;
+        const maxRx = Math.min(ridge.w * 0.45, 265);
+        const tilt = 0.25;
+
+        // 1. 远景微弱深空星点
+        ctx.fillStyle = isLight ? 'rgba(71,85,105,0.22)' : 'rgba(226,232,240,0.24)';
+        for (const s of bgStars) {
+          const a = 0.45 + 0.55 * Math.sin(timeSec * 1.2 + s.ph);
+          ctx.globalAlpha = clamp01(a * 0.35);
+          ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // 2. 八大行星椭圆轨道线
+        ctx.lineWidth = 0.65;
+        for (let i = 0; i < PLANETS.length; i++) {
+          const rx = maxRx * PLANETS[i].rx;
+          const ry = rx * tilt;
+          ctx.strokeStyle = isLight ? 'rgba(100,116,139,0.16)' : 'rgba(148,163,184,0.16)';
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // 3. 发送消息时的金色太阳风波纹
+        if (windRadius >= 0) {
+          const prog = windRadius / Math.min(ridge.w * 0.55, 290);
+          ctx.strokeStyle = isLight
+            ? `rgba(217,119,6,${clamp01(0.45 * (1 - prog))})`
+            : `rgba(253,224,71,${clamp01(0.55 * (1 - prog))})`;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, windRadius, windRadius * tilt, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // 计算行星坐标并按 y 深度排序（后半圈在太阳后，前半圈在太阳前）
+        const renderList = [{ isSun: true, y: cy }];
+        for (const p of PLANETS) {
+          const ang = simTime * p.speed + p.ph;
+          const rx = maxRx * p.rx;
+          const ry = rx * tilt;
+          const x = cx + Math.cos(ang) * rx;
+          const y = cy + Math.sin(ang) * ry;
+          renderList.push({ isSun: false, p, x, y, depth: Math.sin(ang) });
+        }
+        renderList.sort((a, b) => a.y - b.y);
+
+        // 4. 按前后景深绘制太阳与八大行星
+        for (const item of renderList) {
+          if (item.isSun) {
+            const sunPulse = 1 + 0.08 * Math.sin(timeSec * 2.1) + boost * 0.14;
+            const coronaR = 17 * sunPulse;
+            const sg = ctx.createRadialGradient(cx, cy, 0, cx, cy, coronaR);
+            sg.addColorStop(0, isLight ? 'rgba(254,240,138,1)' : 'rgba(255,251,235,1)');
+            sg.addColorStop(0.28, isLight ? 'rgba(245,158,11,0.92)' : 'rgba(251,191,36,0.95)');
+            sg.addColorStop(0.6, 'rgba(249,115,22,0.32)');
+            sg.addColorStop(1, 'rgba(249,115,22,0)');
+            ctx.fillStyle = sg;
+            ctx.beginPath(); ctx.arc(cx, cy, coronaR, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = isLight ? '#f59e0b' : '#fef08a';
+            ctx.beginPath(); ctx.arc(cx, cy, 5.2, 0, Math.PI * 2); ctx.fill();
+            continue;
+          }
+
+          const { p, x, y, depth } = item;
+          const scale = 0.88 + 0.18 * ((depth + 1) * 0.5);
+          const pr = p.r * scale;
+          const col = isLight ? p.light : p.dark;
+
+          ctx.save();
+          ctx.globalAlpha = clamp01(0.76 + 0.24 * ((depth + 1) * 0.5));
+
+          // 土星后半环
+          if (p.ring) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(-0.24);
+            ctx.strokeStyle = isLight ? 'rgba(180,130,30,0.58)' : 'rgba(253,230,138,0.68)';
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, pr * 2.15, pr * 0.62, 0, Math.PI, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // 行星微光晕与球体
+          const pg = ctx.createRadialGradient(x - pr * 0.25, y - pr * 0.25, 0, x, y, pr * 2.1);
+          pg.addColorStop(0, col);
+          pg.addColorStop(0.5, col + '55');
+          pg.addColorStop(1, col + '00');
+          ctx.fillStyle = pg;
+          ctx.beginPath(); ctx.arc(x, y, pr * 2.1, 0, Math.PI * 2); ctx.fill();
+
+          ctx.fillStyle = col;
+          ctx.beginPath(); ctx.arc(x, y, pr, 0, Math.PI * 2); ctx.fill();
+
+          // 木星条纹高光
+          if (p.band) {
+            ctx.strokeStyle = isLight ? 'rgba(254,243,199,0.55)' : 'rgba(255,251,235,0.45)';
+            ctx.lineWidth = 0.7;
+            ctx.beginPath();
+            ctx.moveTo(x - pr * 0.82, y - pr * 0.2);
+            ctx.lineTo(x + pr * 0.82, y - pr * 0.2);
+            ctx.stroke();
+          }
+
+          // 土星前半环
+          if (p.ring) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(-0.24);
+            ctx.strokeStyle = isLight ? 'rgba(180,130,30,0.75)' : 'rgba(254,240,138,0.85)';
+            ctx.lineWidth = 1.35;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, pr * 2.15, pr * 0.62, 0, 0, Math.PI);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // 地球绕转月球
+          if (p.moon) {
+            const ma = simTime * 4.2;
+            const mx = x + Math.cos(ma) * (pr + 3.6);
+            const my = y + Math.sin(ma) * (pr + 3.6) * 0.45;
+            ctx.fillStyle = isLight ? '#64748b' : '#f1f5f9';
+            ctx.beginPath(); ctx.arc(mx, my, 0.85, 0, Math.PI * 2); ctx.fill();
+          }
+
+          ctx.restore();
+        }
+
+        // 5. 发送消息时掠过的彗星
+        for (let i = comets.length - 1; i >= 0; i--) {
+          const c = comets[i];
+          if (dt > 0) {
+            c.life += dt;
+            if (c.life > c.max) { comets.splice(i, 1); continue; }
+            c.x += c.vx * dt; c.y += c.vy * dt;
+          }
+          const alpha = Math.sin((c.life / c.max) * Math.PI);
+          const spd = Math.hypot(c.vx, c.vy) || 1;
+          const tx = c.x - (c.vx / spd) * 44;
+          const ty = c.y - (c.vy / spd) * 44;
+          const cg = ctx.createLinearGradient(c.x, c.y, tx, ty);
+          cg.addColorStop(0, isLight ? `rgba(2,132,199,${alpha})` : `rgba(224,242,254,${alpha})`);
+          cg.addColorStop(0.4, isLight ? `rgba(56,189,248,${alpha * 0.45})` : `rgba(125,211,252,${alpha * 0.55})`);
+          cg.addColorStop(1, 'rgba(125,211,252,0)');
+          ctx.strokeStyle = cg; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(tx, ty); ctx.stroke();
+          ctx.fillStyle = isLight ? '#0284c7' : '#ffffff';
+          ctx.globalAlpha = clamp01(alpha);
+          ctx.beginPath(); ctx.arc(c.x, c.y, 1.6, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      },
+    };
+  }
+
   function createTopEngine(themeId) {
     switch (themeId) {
       case 'sakura': return createPetalLeafTopEngine('sakura');
@@ -2674,6 +2925,7 @@
       case 'grass': return createGrassTopEngine();
       case 'constellation': return createConstellationTopEngine(false);
       case 'constellation_v2': return createConstellationTopEngine(true);
+      case 'solar': return createSolarSystemTopEngine();
       case 'breath': return createBreathTopEngine();
       case 'momentum': return createMomentumTopEngine();
       case 'prism_classic': return createPrismClassicTopEngine();
@@ -2838,7 +3090,7 @@
       topRaf = 0;
       if (destroyed || document.hidden || !isIntersecting || !globalCfg.enableTop) { topLastDraw = topPrevTs = 0; return; }
       if (needsFixedTop) syncFixedTopRect();
-      const fastTheme = ['rain', 'circuit', 'fireworks', 'wave', 'cat', 'liquid', 'momentum', 'prism', 'constellation', 'constellation_v2'].includes(currentThemeId);
+      const fastTheme = ['rain', 'circuit', 'fireworks', 'wave', 'cat', 'liquid', 'momentum', 'prism', 'constellation', 'constellation_v2', 'solar'].includes(currentThemeId);
       if (fastTheme || topEngine.hasActivePuffs() || topLastDraw === 0 || ts - topLastDraw >= 33) {
         const dt = topPrevTs > 0 ? Math.min(0.05, (ts - topPrevTs) / 1000) : 0.016;
         topLastDraw = topPrevTs = ts;
