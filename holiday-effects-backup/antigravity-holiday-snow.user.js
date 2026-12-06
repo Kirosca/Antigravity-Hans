@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Antigravity 同款节日与氛围特效 (28套主题通用版)
 // @namespace    https://github.com/Kirosca/antigravity-holiday-snow
-// @version      3.4.0
+// @version      3.5.0
 // @description  完整还原 Google Antigravity v2.38.0 节日限定特效（冬雪与冰霜），并内置 28 套纯 Canvas 程序化氛围主题（四季节日 / 光影材质 / 互动微生态 / 状态联动），支持打字与发送物理联动、Alt+S 快捷键与分类可视化面板实时切换。
 // @author       Kirosca
 // @homepageURL  https://github.com/Kirosca/antigravity-holiday-snow
@@ -51,7 +51,7 @@
     { id: 'sand', cat: '互动生态', icon: '⏳', name: '重力细沙流', desc: '暖金微型沙丘随打字流淌 + 发送卷沙雾' },
     { id: 'cat', cat: '互动生态', icon: '🐱', name: '漫步小猫', desc: '极简小猫在顶边散步打盹 + 打字小跑轻跳' },
     { id: 'grass', cat: '互动生态', icon: '🌿', name: '微风草叶', desc: '顶边细嫩草叶随风轻摆 + 发送压弯回弹' },
-    { id: 'constellation', cat: '互动生态', icon: '⭐', name: '星空连线 (第三版)', desc: '北斗七星 + 北极星 + 极简连线(≤7) + 流星' },
+    { id: 'constellation', cat: '互动生态', icon: '⭐', name: '星空连线 (第三版)', desc: '深空星云 + 北斗七星与北极星 + 极简连线(≤7) + 流星' },
     { id: 'constellation_v2', cat: '互动生态', icon: '⭐', name: '星空连线 (第二版)', desc: '双层深空星场 + 十字星芒 + 流星 + 星座几何面' },
     // 状态联动
     { id: 'breath', cat: '状态联动', icon: '🫁', name: '专注呼吸灯', desc: '4秒吸气4秒呼气柔和律动光带，放松护眼' },
@@ -2252,6 +2252,51 @@
           if (tint === 'white') return `rgba(248,250,252,${alpha})`;
           return `rgba(224,231,255,${alpha})`;
         };
+
+        // 0. 第三版专属：顶部深空星云雾霭（多层斜向银河星云，缓慢呼吸流动）
+        if (isV3 && ridge.w > 120) {
+          const x0 = ridge.x + 16;
+          const span = Math.max(120, ridge.w - 32);
+          const cy = ridge.y * 0.48;
+          const nebulae = isLight
+            ? [
+                { u: 0.24, v: 0.58, rx: span * 0.28, ry: 34, rgb: '99,102,241', a: 0.11, sp: 0.28, ph: 0 },
+                { u: 0.46, v: 0.46, rx: span * 0.30, ry: 38, rgb: '56,189,248', a: 0.10, sp: 0.22, ph: 1.7 },
+                { u: 0.66, v: 0.36, rx: span * 0.26, ry: 34, rgb: '147,51,234', a: 0.09, sp: 0.31, ph: 3.1 },
+                { u: 0.78, v: 0.24, rx: span * 0.18, ry: 26, rgb: '219,39,119', a: 0.07, sp: 0.26, ph: 4.5 },
+              ]
+            : [
+                { u: 0.22, v: 0.60, rx: span * 0.28, ry: 36, rgb: '99,102,241', a: 0.19, sp: 0.28, ph: 0 },
+                { u: 0.45, v: 0.46, rx: span * 0.32, ry: 40, rgb: '56,189,248', a: 0.16, sp: 0.22, ph: 1.7 },
+                { u: 0.65, v: 0.34, rx: span * 0.26, ry: 36, rgb: '168,85,247', a: 0.17, sp: 0.31, ph: 3.1 },
+                { u: 0.78, v: 0.22, rx: span * 0.20, ry: 28, rgb: '244,114,182', a: 0.11, sp: 0.26, ph: 4.5 },
+                { u: 0.54, v: 0.52, rx: span * 0.18, ry: 22, rgb: '196,224,255', a: 0.09, sp: 0.35, ph: 2.4 },
+              ];
+          ctx.save();
+          if (!isLight) ctx.globalCompositeOperation = 'screen';
+          for (const nb of nebulae) {
+            const nx = x0 + span * nb.u + Math.sin(timeSec * nb.sp + nb.ph) * 10;
+            const ny = ridge.y * nb.v + Math.cos(timeSec * nb.sp * 0.8 + nb.ph) * 3.5;
+            const breath = 0.82 + 0.18 * Math.sin(timeSec * 0.65 + nb.ph);
+            const alpha = clamp01(nb.a * breath + twinkleBoost * 0.05);
+            ctx.save();
+            ctx.translate(nx, ny);
+            ctx.rotate(-0.14);
+            ctx.scale(1, nb.ry / Math.max(1, nb.rx));
+            const ng = ctx.createRadialGradient(0, 0, 0, 0, 0, nb.rx);
+            ng.addColorStop(0, `rgba(${nb.rgb},${alpha})`);
+            ng.addColorStop(0.45, `rgba(${nb.rgb},${alpha * 0.42})`);
+            ng.addColorStop(1, `rgba(${nb.rgb},0)`);
+            ctx.fillStyle = ng;
+            ctx.beginPath();
+            ctx.arc(0, 0, nb.rx, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+          // 柔和底部羽化，避免星云生硬截断
+          ctx.restore();
+          void cy;
+        }
 
         // 1. 远景深空星尘
         for (const s of bgStars) {
