@@ -1,6 +1,6 @@
 (() => {
   if (typeof window === 'undefined') return;
-  const fingerprint = window.__antigravityZhPatchRequestedFingerprint || 'app-2.38.0-20261206-r31';
+  const fingerprint = window.__antigravityZhPatchRequestedFingerprint || 'app-2.38.0-20261206-r32';
   if (window.__antigravityZhPatchInstalled === true && window.__observedDocument === document && window.__antigravityZhPatchFingerprint === fingerprint) return;
   const updating = window.__antigravityZhPatchInstalled === true && window.__observedDocument === document;
   if (typeof window.__antigravityZhPatchCleanup === 'function') window.__antigravityZhPatchCleanup();
@@ -10141,8 +10141,8 @@ function translateTextValue(node) {
           for (const nb of nebulae) {
             const nx = x0 + span * nb.u + Math.sin(timeSec * nb.sp + nb.ph) * 10;
             const ny = ridge.y * nb.v + Math.cos(timeSec * nb.sp * 0.8 + nb.ph) * 3.5;
-            const breath = 0.82 + 0.18 * Math.sin(timeSec * 0.65 + nb.ph);
-            const alpha = clamp01(nb.a * breath + twinkleBoost * 0.05);
+            const breath = 0.56 + 0.44 * (0.5 + 0.5 * Math.sin(timeSec * 0.85 + nb.ph));
+            const alpha = clamp01(nb.a * breath);
             ctx.save();
             ctx.translate(nx, ny);
             ctx.rotate(-0.14);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Antigravity 同款节日与氛围特效 (28套主题通用版)
 // @namespace    https://github.com/Kirosca/antigravity-holiday-snow
-// @version      3.5.0
+// @version      3.5.1
 // @description  完整还原 Google Antigravity v2.38.0 节日限定特效（冬雪与冰霜），并内置 28 套纯 Canvas 程序化氛围主题（四季节日 / 光影材质 / 互动微生态 / 状态联动），支持打字与发送物理联动、Alt+S 快捷键与分类可视化面板实时切换。
 // @author       Kirosca
 // @homepageURL  https://github.com/Kirosca/antigravity-holiday-snow
@@ -2277,8 +2277,8 @@
           for (const nb of nebulae) {
             const nx = x0 + span * nb.u + Math.sin(timeSec * nb.sp + nb.ph) * 10;
             const ny = ridge.y * nb.v + Math.cos(timeSec * nb.sp * 0.8 + nb.ph) * 3.5;
-            const breath = 0.82 + 0.18 * Math.sin(timeSec * 0.65 + nb.ph);
-            const alpha = clamp01(nb.a * breath + twinkleBoost * 0.05);
+            const breath = 0.56 + 0.44 * (0.5 + 0.5 * Math.sin(timeSec * 0.85 + nb.ph));
+            const alpha = clamp01(nb.a * breath);
             ctx.save();
             ctx.translate(nx, ny);
             ctx.rotate(-0.14);
