@@ -1,6 +1,6 @@
 (() => {
   if (typeof window === 'undefined') return;
-  const fingerprint = window.__antigravityZhPatchRequestedFingerprint || 'app-2.38.0-20261206-r32';
+  const fingerprint = window.__antigravityZhPatchRequestedFingerprint || 'app-2.38.0-20261206-r33';
   if (window.__antigravityZhPatchInstalled === true && window.__observedDocument === document && window.__antigravityZhPatchFingerprint === fingerprint) return;
   const updating = window.__antigravityZhPatchInstalled === true && window.__observedDocument === document;
   if (typeof window.__antigravityZhPatchCleanup === 'function') window.__antigravityZhPatchCleanup();
@@ -10162,9 +10162,12 @@ function translateTextValue(node) {
           void cy;
         }
 
-        // 1. 远景深空星尘
+        // 1. 远景深空星尘（第三版压低亮度，烘托北斗七星与北极星）
         for (const s of bgStars) {
-          const a = (0.16 + 0.32 * (0.5 + 0.5 * Math.sin(timeSec * s.freq + s.ph))) * (isLight ? 0.75 : 1);
+          const baseA = isV3
+            ? 0.08 + 0.16 * (0.5 + 0.5 * Math.sin(timeSec * s.freq + s.ph))
+            : 0.16 + 0.32 * (0.5 + 0.5 * Math.sin(timeSec * s.freq + s.ph));
+          const a = baseA * (isLight ? 0.72 : 1);
           ctx.fillStyle = tintCol(s.tint, a);
           ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
         }
@@ -10269,7 +10272,7 @@ function translateTextValue(node) {
             deg[e.i]++; deg[e.j]++; drawn++;
             const pa = pts[e.i], pb = pts[e.j];
             const strength = 1 - e.d / maxDist;
-            const la = clamp01(strength * (0.3 + twinkleBoost * 0.28));
+            const la = clamp01(strength * (0.18 + twinkleBoost * 0.16));
             const lg = ctx.createLinearGradient(pa.x, pa.y, pb.x, pb.y);
             lg.addColorStop(0, tintCol(pa.tint, la));
             lg.addColorStop(1, tintCol(pb.tint, la));
@@ -10313,10 +10316,12 @@ function translateTextValue(node) {
           }
         }
 
-        // 5. 绘制自由星点
+        // 5. 绘制自由星点（第三版降低亮度，不抢北斗七星与北极星主视觉）
         for (const p of pts) {
-          const tw = 0.52 + 0.48 * Math.sin(timeSec * (p.major ? 1.8 : 2.6) + p.ph);
-          const alpha = clamp01(tw + twinkleBoost * 0.35);
+          const tw = isV3
+            ? 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(timeSec * 2.2 + p.ph))
+            : 0.52 + 0.48 * Math.sin(timeSec * (p.major ? 1.8 : 2.6) + p.ph);
+          const alpha = clamp01(tw + twinkleBoost * (isV3 ? 0.12 : 0.35));
           if (p.major) {
             drawFourPointStar(ctx, p.x, p.y, p.r, tintCol(p.tint, 1), alpha);
           } else {
