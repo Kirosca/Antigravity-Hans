@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Antigravity 同款节日与氛围特效 (27套主题通用版)
+// @name         Antigravity 同款节日与氛围特效 (28套主题通用版)
 // @namespace    https://github.com/Kirosca/antigravity-holiday-snow
-// @version      3.2.0
-// @description  完整还原 Google Antigravity v2.38.0 节日限定特效（冬雪与冰霜），并内置 27 套纯 Canvas 程序化氛围主题（四季节日 / 光影材质 / 互动微生态 / 状态联动），支持打字与发送物理联动、Alt+S 快捷键与分类可视化面板实时切换。
+// @version      3.3.0
+// @description  完整还原 Google Antigravity v2.38.0 节日限定特效（冬雪与冰霜），并内置 28 套纯 Canvas 程序化氛围主题（四季节日 / 光影材质 / 互动微生态 / 状态联动），支持打字与发送物理联动、Alt+S 快捷键与分类可视化面板实时切换。
 // @author       Kirosca
 // @homepageURL  https://github.com/Kirosca/antigravity-holiday-snow
 // @downloadURL  https://raw.githubusercontent.com/Kirosca/antigravity-holiday-snow/main/antigravity-holiday-snow.user.js
@@ -51,13 +51,14 @@
     { id: 'sand', cat: '互动生态', icon: '⏳', name: '重力细沙流', desc: '暖金微型沙丘随打字流淌 + 发送卷沙雾' },
     { id: 'cat', cat: '互动生态', icon: '🐱', name: '漫步小猫', desc: '极简小猫在顶边散步打盹 + 打字小跑轻跳' },
     { id: 'grass', cat: '互动生态', icon: '🌿', name: '微风草叶', desc: '顶边细嫩草叶随风轻摆 + 发送压弯回弹' },
-    { id: 'constellation', cat: '互动生态', icon: '⭐', name: '星空连线', desc: '微光星点漂移并自动连起邻近星座细线' },
+    { id: 'constellation', cat: '互动生态', icon: '⭐', name: '星空连线 (第三版)', desc: '双层深空星场 + 十字星芒 + 流星（无几何面）' },
+    { id: 'constellation_v2', cat: '互动生态', icon: '⭐', name: '星空连线 (第二版)', desc: '双层深空星场 + 十字星芒 + 流星 + 星座几何面' },
     // 状态联动
     { id: 'breath', cat: '状态联动', icon: '🫁', name: '专注呼吸灯', desc: '4秒吸气4秒呼气柔和律动光带，放松护眼' },
     { id: 'momentum', cat: '状态联动', icon: '🚀', name: '打字热力流', desc: '随打字速度从平静微蓝渐变至青绿暖金' },
-    // 原版
-    { id: 'prism_classic', cat: '原版', icon: '🌈', name: '棱镜色散 (原版)', desc: '初版极细流动彩虹光带 + 斜向色散光斑' },
-    { id: 'constellation_classic', cat: '原版', icon: '⭐', name: '星空连线 (原版)', desc: '初版 16 颗微光星点漂移与极简连线' },
+    // 第一版
+    { id: 'prism_classic', cat: '第一版', icon: '🌈', name: '棱镜色散 (第一版)', desc: '第一版极细流动彩虹光带 + 斜向色散光斑' },
+    { id: 'constellation_classic', cat: '第一版', icon: '⭐', name: '星空连线 (第一版)', desc: '第一版 16 颗微光星点漂移与极简连线' },
   ];
 
   const HOST = location.hostname || 'local';
@@ -272,6 +273,10 @@
       light: { haze: '22,163,74', h0: 0.12, h1: 0.045, speck: '21,128,61', sa: 0.55, branch: '22,163,74', ba: 0.7, rim: '34,197,94', ra: 0.38, style: 'twig' },
     },
     constellation: {
+      dark: { haze: '99,102,241', h0: 0.16, h1: 0.06, speck: '224,231,255', sa: 0.95, branch: '186,230,253', ba: 0.8, rim: '165,180,252', ra: 0.48, style: 'starfield' },
+      light: { haze: '79,70,229', h0: 0.13, h1: 0.045, speck: '67,56,202', sa: 0.78, branch: '79,70,229', ba: 0.72, rim: '99,102,241', ra: 0.42, style: 'starfield' },
+    },
+    constellation_v2: {
       dark: { haze: '99,102,241', h0: 0.16, h1: 0.06, speck: '224,231,255', sa: 0.95, branch: '186,230,253', ba: 0.8, rim: '165,180,252', ra: 0.48, style: 'starfield' },
       light: { haze: '79,70,229', h0: 0.13, h1: 0.045, speck: '67,56,202', sa: 0.78, branch: '79,70,229', ba: 0.72, rim: '99,102,241', ra: 0.42, style: 'starfield' },
     },
@@ -2131,7 +2136,7 @@
   }
 
   // 4.21 星空星座连线（双层深空星场 + 星等主星十字星芒 + 星座微面 + 打字/发送流星雨）
-  function createConstellationTopEngine() {
+  function createConstellationTopEngine(withTriangles = false) {
     const rand = createRng(331);
     const bgStars = [];
     const pts = [];
@@ -2266,20 +2271,22 @@
             }
           }
         }
-        // 极淡星座几何三角面
-        ctx.fillStyle = `rgba(${lineRgb},${(isLight ? 0.035 : 0.048) + twinkleBoost * 0.03})`;
-        for (let i = 0; i < pts.length; i++) {
-          const list = adj[i];
-          for (let a = 0; a < list.length; a++) {
-            for (let b = a + 1; b < list.length; b++) {
-              const j = list[a], k = list[b];
-              if (Math.hypot(pts[j].x - pts[k].x, pts[j].y - pts[k].y) < maxDist * 0.85) {
-                ctx.beginPath();
-                ctx.moveTo(pts[i].x, pts[i].y);
-                ctx.lineTo(pts[j].x, pts[j].y);
-                ctx.lineTo(pts[k].x, pts[k].y);
-                ctx.closePath();
-                ctx.fill();
+        // 极淡星座几何三角面（仅第二版开启，第三版关闭）
+        if (withTriangles) {
+          ctx.fillStyle = `rgba(${lineRgb},${(isLight ? 0.035 : 0.048) + twinkleBoost * 0.03})`;
+          for (let i = 0; i < pts.length; i++) {
+            const list = adj[i];
+            for (let a = 0; a < list.length; a++) {
+              for (let b = a + 1; b < list.length; b++) {
+                const j = list[a], k = list[b];
+                if (Math.hypot(pts[j].x - pts[k].x, pts[j].y - pts[k].y) < maxDist * 0.85) {
+                  ctx.beginPath();
+                  ctx.moveTo(pts[i].x, pts[i].y);
+                  ctx.lineTo(pts[j].x, pts[j].y);
+                  ctx.lineTo(pts[k].x, pts[k].y);
+                  ctx.closePath();
+                  ctx.fill();
+                }
               }
             }
           }
@@ -2503,7 +2510,8 @@
       case 'sand': return createSandTopEngine();
       case 'cat': return createCatTopEngine();
       case 'grass': return createGrassTopEngine();
-      case 'constellation': return createConstellationTopEngine();
+      case 'constellation': return createConstellationTopEngine(false);
+      case 'constellation_v2': return createConstellationTopEngine(true);
       case 'breath': return createBreathTopEngine();
       case 'momentum': return createMomentumTopEngine();
       case 'prism_classic': return createPrismClassicTopEngine();
@@ -2668,7 +2676,7 @@
       topRaf = 0;
       if (destroyed || document.hidden || !isIntersecting || !globalCfg.enableTop) { topLastDraw = topPrevTs = 0; return; }
       if (needsFixedTop) syncFixedTopRect();
-      const fastTheme = ['rain', 'circuit', 'fireworks', 'wave', 'cat', 'liquid', 'momentum', 'prism', 'constellation'].includes(currentThemeId);
+      const fastTheme = ['rain', 'circuit', 'fireworks', 'wave', 'cat', 'liquid', 'momentum', 'prism', 'constellation', 'constellation_v2'].includes(currentThemeId);
       if (fastTheme || topEngine.hasActivePuffs() || topLastDraw === 0 || ts - topLastDraw >= 33) {
         const dt = topPrevTs > 0 ? Math.min(0.05, (ts - topPrevTs) / 1000) : 0.016;
         topLastDraw = topPrevTs = ts;
