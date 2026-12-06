@@ -1,6 +1,6 @@
 (() => {
   if (typeof window === 'undefined') return;
-  const fingerprint = window.__antigravityZhPatchRequestedFingerprint || 'app-2.38.0-20261206-r24';
+  const fingerprint = window.__antigravityZhPatchRequestedFingerprint || 'app-2.38.0-20261206-r25';
   if (window.__antigravityZhPatchInstalled === true && window.__observedDocument === document && window.__antigravityZhPatchFingerprint === fingerprint) return;
   const updating = window.__antigravityZhPatchInstalled === true && window.__observedDocument === document;
   if (typeof window.__antigravityZhPatchCleanup === 'function') window.__antigravityZhPatchCleanup();
@@ -2447,11 +2447,14 @@
 
 
     const THEME_KEY = 'antigravity_holiday_theme_v2';
+    const ENABLED_KEY = 'antigravity_holiday_enabled_v2';
     const SUPPRESS_NATIVE_STYLE_ID = 'antigravity-suppress-native-holiday-style';
-    const globalCfg = { theme: 'snow', enableTop: true, enableCorner: true, colorMode: 'auto' };
+    const globalCfg = { theme: 'snow', enabled: true, enableTop: true, enableCorner: true, colorMode: 'auto' };
     try {
       const saved = localStorage.getItem(THEME_KEY);
       if (saved && THEMES.some((t) => t.id === saved)) globalCfg.theme = saved;
+      const savedEnabled = localStorage.getItem(ENABLED_KEY);
+      if (savedEnabled === '0' || savedEnabled === 'false') globalCfg.enabled = false;
     } catch (_e) {}
 
     function getThemeMeta(id = globalCfg.theme) {
@@ -3651,7 +3654,7 @@
     function syncNativeHolidayVisibility() {
       if (!document.head) return;
       let st = document.getElementById(SUPPRESS_NATIVE_STYLE_ID);
-      if (globalCfg.theme !== 'snow') {
+      if (!globalCfg.enabled || globalCfg.theme !== 'snow') {
         if (!st) {
           st = document.createElement('style');
           st.id = SUPPRESS_NATIVE_STYLE_ID;
@@ -3695,6 +3698,7 @@
     }
 
     function shouldUseCustomRender() {
+      if (!globalCfg.enabled) return false;
       if (globalCfg.theme !== 'snow') return true;
       return !document.querySelector('[data-testid="holiday-snow-overlay"]');
     }
@@ -3874,10 +3878,25 @@
       }, 1900);
     }
 
+    function setHolidayEnabled(enabled, silent = false) {
+      globalCfg.enabled = !!enabled;
+      try { localStorage.setItem(ENABLED_KEY, globalCfg.enabled ? '1' : '0'); } catch (_e) {}
+      attachHost();
+      syncOverlays(true);
+      if (!silent) {
+        const meta = getThemeMeta(globalCfg.theme);
+        showThemeToast(globalCfg.enabled ? `${meta.icon} 已开启节日氛围特效：${meta.name}` : '已关闭节日氛围特效');
+      }
+    }
+
     function setTheme(themeId, silent = false) {
       if (!THEMES.some((t) => t.id === themeId)) return;
       globalCfg.theme = themeId;
-      try { localStorage.setItem(THEME_KEY, themeId); } catch (_e) {}
+      globalCfg.enabled = true;
+      try {
+        localStorage.setItem(THEME_KEY, themeId);
+        localStorage.setItem(ENABLED_KEY, '1');
+      } catch (_e) {}
       attachHost();
       syncOverlays(true);
       if (!silent) {
@@ -3972,6 +3991,7 @@
       }, { once: true });
     }
 
+    window.__antigravitySetHolidayEnabled = setHolidayEnabled;
     window.__antigravitySetHolidayTheme = setTheme;
     window.__antigravityCycleHolidayTheme = cycleTheme;
     window.__antigravityToggleHolidayPanel = toggleThemePanel;
