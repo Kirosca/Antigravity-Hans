@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Antigravity 同款节日与氛围特效 (25套主题通用版)
+// @name         Antigravity 同款节日与氛围特效 (27套主题通用版)
 // @namespace    https://github.com/Kirosca/antigravity-holiday-snow
-// @version      3.1.0
-// @description  完整还原 Google Antigravity v2.38.0 节日限定特效（冬雪与冰霜），并内置 25 套纯 Canvas 程序化氛围主题（四季节日 / 光影材质 / 互动微生态 / 状态联动），支持打字与发送物理联动、Alt+S 快捷键与分类可视化面板实时切换。
+// @version      3.2.0
+// @description  完整还原 Google Antigravity v2.38.0 节日限定特效（冬雪与冰霜），并内置 27 套纯 Canvas 程序化氛围主题（四季节日 / 光影材质 / 互动微生态 / 状态联动），支持打字与发送物理联动、Alt+S 快捷键与分类可视化面板实时切换。
 // @author       Kirosca
 // @homepageURL  https://github.com/Kirosca/antigravity-holiday-snow
 // @downloadURL  https://raw.githubusercontent.com/Kirosca/antigravity-holiday-snow/main/antigravity-holiday-snow.user.js
@@ -55,6 +55,9 @@
     // 状态联动
     { id: 'breath', cat: '状态联动', icon: '🫁', name: '专注呼吸灯', desc: '4秒吸气4秒呼气柔和律动光带，放松护眼' },
     { id: 'momentum', cat: '状态联动', icon: '🚀', name: '打字热力流', desc: '随打字速度从平静微蓝渐变至青绿暖金' },
+    // 原版
+    { id: 'prism_classic', cat: '原版', icon: '🌈', name: '棱镜色散 (原版)', desc: '初版极细流动彩虹光带 + 斜向色散光斑' },
+    { id: 'constellation_classic', cat: '原版', icon: '⭐', name: '星空连线 (原版)', desc: '初版 16 颗微光星点漂移与极简连线' },
   ];
 
   const HOST = location.hostname || 'local';
@@ -279,6 +282,14 @@
     momentum: {
       dark: { haze: '56,189,248', h0: 0.13, h1: 0.05, speck: '250,204,21', sa: 0.75, branch: '52,211,153', ba: 0.65, rim: '125,211,252', ra: 0.44, style: 'aurora' },
       light: { haze: '2,132,199', h0: 0.12, h1: 0.045, speck: '217,119,6', sa: 0.7, branch: '5,150,105', ba: 0.6, rim: '14,165,233', ra: 0.42, style: 'aurora' },
+    },
+    prism_classic: {
+      dark: { haze: '147,197,253', h0: 0.12, h1: 0.045, speck: '244,180,255', sa: 0.65, branch: '165,243,252', ba: 0.8, rim: '224,231,255', ra: 0.5, style: 'prism_classic' },
+      light: { haze: '96,165,250', h0: 0.12, h1: 0.045, speck: '192,132,252', sa: 0.6, branch: '56,189,248', ba: 0.75, rim: '129,140,248', ra: 0.45, style: 'prism_classic' },
+    },
+    constellation_classic: {
+      dark: { haze: '129,140,248', h0: 0.13, h1: 0.05, speck: '224,231,255', sa: 0.9, branch: '165,180,252', ba: 0.65, rim: '165,180,252', ra: 0.44, style: 'stardust' },
+      light: { haze: '79,70,229', h0: 0.12, h1: 0.045, speck: '67,56,202', sa: 0.75, branch: '79,70,229', ba: 0.6, rim: '99,102,241', ra: 0.4, style: 'stardust' },
     },
   };
 
@@ -546,6 +557,19 @@
       ctx.beginPath(); ctx.moveTo(span * 0.85, 1.5); ctx.lineTo(14, 1.5); ctx.stroke();
       ctx.strokeStyle = `rgba(244,114,182,${0.28 * grow})`;
       ctx.beginPath(); ctx.moveTo(1.5, 14); ctx.lineTo(1.5, span * 0.7); ctx.stroke();
+    } else if (style === 'prism_classic') {
+      const cols = ['rgba(244,114,182,0.12)', 'rgba(250,204,21,0.1)', 'rgba(52,211,153,0.11)', 'rgba(56,189,248,0.12)', 'rgba(167,139,250,0.12)'];
+      for (let i = 0; i < cols.length; i++) {
+        ctx.fillStyle = cols[i];
+        ctx.globalAlpha = clamp01(grow);
+        ctx.beginPath();
+        ctx.moveTo(i * 14, 0);
+        ctx.lineTo(i * 14 + 24, 0);
+        ctx.lineTo(0, i * 14 + 24);
+        ctx.lineTo(0, i * 14);
+        ctx.closePath();
+        ctx.fill();
+      }
     } else if (style === 'caustics') {
       ctx.strokeStyle = `rgba(${palette.branch},${0.24 * grow})`;
       ctx.lineWidth = 0.85;
@@ -657,7 +681,7 @@
       drawInkBlots(ctx, seed, span, grow, palette);
     } else if (palette.style === 'starfield') {
       drawStarfieldCorner(ctx, seed, span, grow, palette);
-    } else if (palette.style === 'prism' || palette.style === 'caustics' || palette.style === 'leak') {
+    } else if (palette.style === 'prism' || palette.style === 'prism_classic' || palette.style === 'caustics' || palette.style === 'leak') {
       drawPrismCaustics(ctx, palette.style, span, grow, palette);
     }
 
@@ -2366,6 +2390,96 @@
     };
   }
 
+
+  // 4.24 棱镜色散（原版）
+  function createPrismClassicTopEngine() {
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let sweep = -1, pulse = 0;
+    return {
+      resize(w, h, r) { canvasW = w; canvasH = h; ridge = r; },
+      puff(_c, decay) { if (decay < 0.2) sweep = 0; else pulse = 0.8; },
+      hasActivePuffs() { return sweep >= 0 || pulse > 0.01; },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0 || ridge.w <= 40) return;
+        if (pulse > 0) pulse = Math.max(0, pulse - dt * 2.2);
+        if (sweep >= 0) { sweep += dt * 1.8; if (sweep > 1.2) sweep = -1; }
+        const x0 = ridge.x + 18, x1 = ridge.x + ridge.w - 18, span = x1 - x0;
+        const shift = (Math.sin(timeSec * 0.65) * 0.5 + 0.5) * span * 0.4;
+        const grad = ctx.createLinearGradient(x0 + shift - 60, ridge.y, x1 - shift + 60, ridge.y);
+        const a = (isLight ? 0.42 : 0.58) + pulse * 0.25;
+        grad.addColorStop(0, 'rgba(244,114,182,0)');
+        grad.addColorStop(0.2, `rgba(244,114,182,${a})`);
+        grad.addColorStop(0.4, `rgba(250,204,21,${a})`);
+        grad.addColorStop(0.6, `rgba(52,211,153,${a})`);
+        grad.addColorStop(0.8, `rgba(56,189,248,${a})`);
+        grad.addColorStop(1, 'rgba(167,139,250,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(x0, ridge.y - 2.2, span, 2.6);
+        const g2 = ctx.createLinearGradient(0, ridge.y - 18, 0, ridge.y + 1);
+        g2.addColorStop(0, 'rgba(255,255,255,0)');
+        g2.addColorStop(1, isLight ? 'rgba(99,102,241,0.12)' : 'rgba(196,224,255,0.16)');
+        ctx.fillStyle = g2;
+        ctx.fillRect(x0, ridge.y - 18, span, 18);
+        if (sweep >= 0) {
+          const sx = x0 + span * sweep;
+          const sg = ctx.createRadialGradient(sx, ridge.y - 1, 0, sx, ridge.y - 1, 44);
+          sg.addColorStop(0, 'rgba(255,255,255,0.9)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = sg; ctx.fillRect(x0, ridge.y - 14, span, 16);
+        }
+      },
+    };
+  }
+
+  // 4.25 星空连线（原版）
+  function createConstellationClassicTopEngine() {
+    const rand = createRng(331);
+    const pts = [];
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let twinkleBoost = 0;
+    return {
+      resize(w, h, r) {
+        canvasW = w; canvasH = h; ridge = r;
+        if (pts.length === 0 && canvasW > 0) {
+          for (let i = 0; i < 16; i++) {
+            pts.push({ x: 20 + rand() * Math.max(10, canvasW - 40), y: 12 + rand() * Math.max(10, ridge.y - 18), vx: (rand() - 0.5) * 10, vy: (rand() - 0.5) * 6, r: 1 + rand() * 1.1, ph: rand() * 6 });
+          }
+        }
+      },
+      puff(_c, decay) { twinkleBoost = decay < 0.2 ? 1.0 : 0.45; },
+      hasActivePuffs() { return twinkleBoost > 0.02; },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0) return;
+        if (twinkleBoost > 0) twinkleBoost = Math.max(0, twinkleBoost - dt * 1.5);
+        const rgb = isLight ? '79,70,229' : '199,210,254';
+        for (const p of pts) {
+          if (dt > 0) {
+            p.x += p.vx * dt; p.y += p.vy * dt;
+            if (p.x < 14 || p.x > canvasW - 14) p.vx = -p.vx;
+            if (p.y < 10 || p.y > ridge.y - 6) p.vy = -p.vy;
+          }
+        }
+        ctx.lineWidth = 0.7;
+        for (let i = 0; i < pts.length; i++) {
+          for (let j = i + 1; j < pts.length; j++) {
+            const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+            if (d < 68) {
+              ctx.strokeStyle = `rgba(${rgb},${clamp01((1 - d / 68) * (0.38 + twinkleBoost * 0.35))})`;
+              ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[j].x, pts[j].y); ctx.stroke();
+            }
+          }
+        }
+        ctx.fillStyle = `rgb(${rgb})`;
+        for (const p of pts) {
+          ctx.globalAlpha = clamp01(0.45 + 0.45 * Math.sin(timeSec * 2.4 + p.ph) + twinkleBoost * 0.3);
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      },
+    };
+  }
+
   function createTopEngine(themeId) {
     switch (themeId) {
       case 'sakura': return createPetalLeafTopEngine('sakura');
@@ -2392,6 +2506,8 @@
       case 'constellation': return createConstellationTopEngine();
       case 'breath': return createBreathTopEngine();
       case 'momentum': return createMomentumTopEngine();
+      case 'prism_classic': return createPrismClassicTopEngine();
+      case 'constellation_classic': return createConstellationClassicTopEngine();
       case 'snow':
       default: return createSnowTopEngine();
     }
@@ -2886,21 +3002,29 @@
       header.append(title, closeBtn);
 
       const grid = document.createElement('div');
-      grid.style.cssText = 'display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:12px;';
-
-      for (const t of THEMES) {
-        const active = globalCfg.theme === t.id;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.style.cssText = `text-align:left;padding:8px 10px;border-radius:8px;cursor:pointer;border:1px solid ${
-          active ? '#60a5fa' : 'rgba(255,255,255,0.1)'
-        };background:${active ? 'rgba(96,165,250,0.16)' : 'rgba(255,255,255,0.03)'};color:#f4f4f5;transition:background 120ms;`;
-        btn.innerHTML = `<div style="font-size:13px;font-weight:600;margin-bottom:2px;">${t.icon} ${t.name}</div><div style="font-size:11px;color:#a1a1aa;line-height:1.35;">${t.desc}</div>`;
-        btn.onclick = () => {
-          setTheme(t.id, true);
-          renderPanel();
-        };
-        grid.appendChild(btn);
+      grid.style.cssText = 'display:flex;flex-direction:column;gap:10px;margin-bottom:12px;';
+      const cats = [...new Set(THEMES.map((t) => t.cat || '其他'))];
+      for (const cat of cats) {
+        const secTitle = document.createElement('div');
+        secTitle.textContent = cat;
+        secTitle.style.cssText = 'font-size:11px;font-weight:600;color:#94a3b8;letter-spacing:0.04em;margin-top:2px;';
+        const catGrid = document.createElement('div');
+        catGrid.style.cssText = 'display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;';
+        for (const t of THEMES.filter((item) => (item.cat || '其他') === cat)) {
+          const active = globalCfg.theme === t.id;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.style.cssText = `text-align:left;padding:8px 10px;border-radius:8px;cursor:pointer;border:1px solid ${
+            active ? '#60a5fa' : 'rgba(255,255,255,0.1)'
+          };background:${active ? 'rgba(96,165,250,0.16)' : 'rgba(255,255,255,0.03)'};color:#f4f4f5;transition:background 120ms;`;
+          btn.innerHTML = `<div style="font-size:13px;font-weight:600;margin-bottom:2px;">${t.icon} ${t.name}</div><div style="font-size:11px;color:#a1a1aa;line-height:1.35;">${t.desc}</div>`;
+          btn.onclick = () => {
+            setTheme(t.id, true);
+            renderPanel();
+          };
+          catGrid.appendChild(btn);
+        }
+        grid.append(secTitle, catGrid);
       }
 
       const controls = document.createElement('div');
