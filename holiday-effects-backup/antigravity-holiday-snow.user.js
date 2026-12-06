@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Antigravity 同款节日与氛围特效 (10套主题通用版)
+// @name         Antigravity 同款节日与氛围特效 (25套主题通用版)
 // @namespace    https://github.com/Kirosca/antigravity-holiday-snow
-// @version      2.0.0
-// @description  完整还原 Google Antigravity v2.38.0 节日限定特效（冬雪与冰霜），并扩展 10 套纯 Canvas 程序化氛围主题（冬雪/樱花/萤火虫/细雨/落叶/烟花/桂花/余烬/极光/电路脉冲），支持打字与发送联动、Alt+S 快捷键与可视化面板实时切换、主流 AI 站点自动挂载及任意网页手动点选挂载。
+// @version      3.0.0
+// @description  完整还原 Google Antigravity v2.38.0 节日限定特效（冬雪与冰霜），并内置 25 套纯 Canvas 程序化氛围主题（四季节日 / 光影材质 / 互动微生态 / 状态联动），支持打字与发送物理联动、Alt+S 快捷键与分类可视化面板实时切换。
 // @author       Kirosca
 // @homepageURL  https://github.com/Kirosca/antigravity-holiday-snow
 // @downloadURL  https://raw.githubusercontent.com/Kirosca/antigravity-holiday-snow/main/antigravity-holiday-snow.user.js
@@ -26,16 +26,35 @@
   // 1. 主题注册表与持久化配置
   // ============================================================================
   const THEMES = [
-    { id: 'snow', icon: '❄️', name: '冬雪与冰霜', desc: 'Antigravity 原版飘雪积雪 + 边缘分形冰霜' },
-    { id: 'sakura', icon: '🌸', name: '春季樱花', desc: '粉白花瓣翻转飘落 + 顶边停驻 + 暖粉花枝晕' },
-    { id: 'firefly', icon: '✨', name: '夏夜萤火虫', desc: '暖黄青绿光点呼吸游走 + 星雾微光' },
-    { id: 'rain', icon: '🌧️', name: '细雨与水珠', desc: '斜向细雨丝 + 顶边涟漪水花 + 玻璃水珠' },
-    { id: 'autumn', icon: '🍁', name: '秋季落叶', desc: '银杏与枫叶飘落堆积 + 琥珀叶脉暖光' },
-    { id: 'fireworks', icon: '🎆', name: '跨年烟花', desc: '金红星屑 + 顶边微型烟花绽放 + 金箔微粒' },
-    { id: 'osmanthus', icon: '🌕', name: '中秋桂花', desc: '淡金四瓣桂花粒飘落堆积 + 冷月银白月晕' },
-    { id: 'ember', icon: '🔥', name: '篝火余烬', desc: '橙红火星自顶边向上升腾 + 暖橙余温呼吸' },
-    { id: 'aurora', icon: '🌌', name: '极光流带', desc: '青绿紫蓝多层极光波浪流动 + 极光圆角弧' },
-    { id: 'circuit', icon: '⚡', name: '电路脉冲', desc: '顶边脉冲光点巡航 + 45°折线电路纹路生长' },
+    // 四季与节日
+    { id: 'snow', cat: '季节节日', icon: '❄️', name: '冬雪与冰霜', desc: 'Antigravity 原版飘雪积雪 + 边缘分形冰霜' },
+    { id: 'sakura', cat: '季节节日', icon: '🌸', name: '春季樱花', desc: '粉白花瓣翻转飘落 + 顶边停驻 + 暖粉花枝' },
+    { id: 'firefly', cat: '季节节日', icon: '✨', name: '夏夜萤火虫', desc: '暖黄青绿光点呼吸游走 + 星雾微光' },
+    { id: 'rain', cat: '季节节日', icon: '🌧️', name: '细雨与水珠', desc: '斜向细雨丝 + 顶边涟漪水花 + 玻璃水珠' },
+    { id: 'autumn', cat: '季节节日', icon: '🍁', name: '秋季落叶', desc: '银杏与枫叶飘落堆积 + 琥珀叶脉暖光' },
+    { id: 'fireworks', cat: '季节节日', icon: '🎆', name: '跨年烟花', desc: '金红星屑 + 顶边微型烟花绽放 + 金箔微粒' },
+    { id: 'osmanthus', cat: '季节节日', icon: '🌕', name: '中秋桂花', desc: '淡金四瓣桂花粒飘落堆积 + 冷月银白月晕' },
+    { id: 'halloween', cat: '季节节日', icon: '👻', name: '万圣节幽灵', desc: '半透明小幽灵与蝙蝠飘过 + 角落银白蛛网' },
+    { id: 'qixi', cat: '季节节日', icon: '💫', name: '银河星桥', desc: '左右星尘流带中央汇合 + 暖玫星蓝星芒' },
+    { id: 'ink', cat: '季节节日', icon: '🖌️', name: '水墨涟漪', desc: '青灰墨烟 + 宣纸晕染墨点 + 打字水墨圈' },
+    { id: 'dandelion', cat: '季节节日', icon: '🌬️', name: '蒲公英绒毛', desc: '伞状绒毛随风斜飘停驻 + 发送强风吹散' },
+    // 光影与材质
+    { id: 'ember', cat: '光影材质', icon: '🔥', name: '篝火余烬', desc: '橙红火星自顶边向上升腾 + 暖橙余温呼吸' },
+    { id: 'aurora', cat: '光影材质', icon: '🌌', name: '极光流带', desc: '青绿紫蓝多层极光波浪流动 + 极光圆角弧' },
+    { id: 'circuit', cat: '光影材质', icon: '⚡', name: '电路脉冲', desc: '顶边脉冲光点巡航 + 45°折线电路纹路' },
+    { id: 'prism', cat: '光影材质', icon: '🌈', name: '棱镜色散', desc: '极细彩虹折射光带漂移 + 玻璃色散光斑' },
+    { id: 'caustics', cat: '光影材质', icon: '🫧', name: '深海焦散', desc: '缓慢升起水泡 + 水底波光焦散网纹' },
+    { id: 'film', cat: '光影材质', icon: '🎞️', name: '胶片漏光', desc: '暖白浮尘漂浮 + 胶片暖橙琥珀漏光晕' },
+    { id: 'liquid', cat: '光影材质', icon: '🪩', name: '液态金属边', desc: '沿顶边与圆角高速流动的金属高光流线' },
+    // 互动与微生态
+    { id: 'wave', cat: '互动生态', icon: '〰️', name: '打字声波', desc: '平时 1px 直线，打字实时跳动成阻尼波形' },
+    { id: 'sand', cat: '互动生态', icon: '⏳', name: '重力细沙流', desc: '暖金微型沙丘随打字流淌 + 发送卷沙雾' },
+    { id: 'cat', cat: '互动生态', icon: '🐱', name: '漫步小猫', desc: '极简小猫在顶边散步打盹 + 打字小跑轻跳' },
+    { id: 'grass', cat: '互动生态', icon: '🌿', name: '微风草叶', desc: '顶边细嫩草叶随风轻摆 + 发送压弯回弹' },
+    { id: 'constellation', cat: '互动生态', icon: '⭐', name: '星空连线', desc: '微光星点漂移并自动连起邻近星座细线' },
+    // 状态联动
+    { id: 'breath', cat: '状态联动', icon: '🫁', name: '专注呼吸灯', desc: '4秒吸气4秒呼气柔和律动光带，放松护眼' },
+    { id: 'momentum', cat: '状态联动', icon: '🚀', name: '打字热力流', desc: '随打字速度从平静微蓝渐变至青绿暖金' },
   ];
 
   const HOST = location.hostname || 'local';
@@ -200,6 +219,66 @@
     circuit: {
       dark: { haze: '76,206,255', h0: 0.12, h1: 0.045, speck: '132,226,255', sa: 0.85, branch: '96,214,255', ba: 1.0, rim: '116,226,255', ra: 0.46, style: 'circuit' },
       light: { haze: '24,126,212', h0: 0.12, h1: 0.045, speck: '20,112,196', sa: 0.8, branch: '22,118,204', ba: 0.95, rim: '34,132,218', ra: 0.46, style: 'circuit' },
+    },
+    halloween: {
+      dark: { haze: '168,85,247', h0: 0.14, h1: 0.05, speck: '216,180,254', sa: 0.7, branch: '226,232,240', ba: 0.72, rim: '192,132,252', ra: 0.42, style: 'web' },
+      light: { haze: '126,34,206', h0: 0.12, h1: 0.04, speck: '147,51,234', sa: 0.65, branch: '100,116,139', ba: 0.7, rim: '147,51,234', ra: 0.38, style: 'web' },
+    },
+    qixi: {
+      dark: { haze: '244,114,182', h0: 0.13, h1: 0.05, speck: '196,224,255', sa: 0.95, branch: '249,168,212', ba: 0.7, rim: '244,144,196', ra: 0.44, style: 'stardust' },
+      light: { haze: '219,39,119', h0: 0.11, h1: 0.04, speck: '99,102,241', sa: 0.8, branch: '219,39,119', ba: 0.65, rim: '219,70,136', ra: 0.4, style: 'stardust' },
+    },
+    ink: {
+      dark: { haze: '148,163,184', h0: 0.13, h1: 0.05, speck: '203,213,225', sa: 0.55, branch: '203,213,225', ba: 0.65, rim: '226,232,240', ra: 0.34, style: 'ink' },
+      light: { haze: '51,65,85', h0: 0.14, h1: 0.05, speck: '71,85,105', sa: 0.6, branch: '30,41,59', ba: 0.72, rim: '71,85,105', ra: 0.36, style: 'ink' },
+    },
+    dandelion: {
+      dark: { haze: '226,232,240', h0: 0.12, h1: 0.04, speck: '248,250,252', sa: 0.75, branch: '226,232,240', ba: 0.5, rim: '241,245,249', ra: 0.38, style: 'stardust' },
+      light: { haze: '100,116,139', h0: 0.11, h1: 0.04, speck: '100,116,139', sa: 0.65, branch: '100,116,139', ba: 0.5, rim: '148,163,184', ra: 0.36, style: 'stardust' },
+    },
+    prism: {
+      dark: { haze: '147,197,253', h0: 0.12, h1: 0.045, speck: '244,180,255', sa: 0.65, branch: '165,243,252', ba: 0.8, rim: '224,231,255', ra: 0.5, style: 'prism' },
+      light: { haze: '96,165,250', h0: 0.12, h1: 0.045, speck: '192,132,252', sa: 0.6, branch: '56,189,248', ba: 0.75, rim: '129,140,248', ra: 0.45, style: 'prism' },
+    },
+    caustics: {
+      dark: { haze: '56,189,248', h0: 0.14, h1: 0.05, speck: '186,230,253', sa: 0.6, branch: '125,211,252', ba: 0.8, rim: '125,211,252', ra: 0.44, style: 'caustics' },
+      light: { haze: '14,116,184', h0: 0.13, h1: 0.045, speck: '2,132,199', sa: 0.6, branch: '14,165,233', ba: 0.75, rim: '14,165,233', ra: 0.42, style: 'caustics' },
+    },
+    film: {
+      dark: { haze: '251,146,60', h0: 0.18, h1: 0.07, speck: '254,215,170', sa: 0.55, branch: '249,115,22', ba: 0.4, rim: '253,186,116', ra: 0.38, style: 'leak' },
+      light: { haze: '234,88,12', h0: 0.15, h1: 0.055, speck: '194,65,12', sa: 0.45, branch: '234,88,12', ba: 0.35, rim: '249,115,22', ra: 0.34, style: 'leak' },
+    },
+    liquid: {
+      dark: { haze: '203,213,225', h0: 0.11, h1: 0.04, speck: '248,250,252', sa: 0.4, branch: '226,232,240', ba: 0.9, rim: '248,250,252', ra: 0.65, style: 'aurora' },
+      light: { haze: '100,116,139', h0: 0.11, h1: 0.04, speck: '71,85,105', sa: 0.4, branch: '71,85,105', ba: 0.85, rim: '51,65,85', ra: 0.55, style: 'aurora' },
+    },
+    wave: {
+      dark: { haze: '96,165,250', h0: 0.1, h1: 0.035, speck: '147,197,253', sa: 0.45, branch: '96,165,250', ba: 0.5, rim: '147,197,253', ra: 0.42, style: 'aurora' },
+      light: { haze: '37,99,235', h0: 0.1, h1: 0.035, speck: '59,130,246', sa: 0.45, branch: '37,99,235', ba: 0.5, rim: '59,130,246', ra: 0.4, style: 'aurora' },
+    },
+    sand: {
+      dark: { haze: '245,196,112', h0: 0.13, h1: 0.05, speck: '253,224,148', sa: 0.95, branch: '234,179,8', ba: 0.5, rim: '250,204,116', ra: 0.4, style: 'stardust' },
+      light: { haze: '180,126,38', h0: 0.12, h1: 0.045, speck: '161,98,7', sa: 0.85, branch: '161,98,7', ba: 0.5, rim: '202,138,4', ra: 0.38, style: 'stardust' },
+    },
+    cat: {
+      dark: { haze: '244,184,134', h0: 0.1, h1: 0.035, speck: '254,215,170', sa: 0.45, branch: '251,191,36', ba: 0.4, rim: '253,211,164', ra: 0.36, style: 'stardust' },
+      light: { haze: '180,112,56', h0: 0.09, h1: 0.035, speck: '161,98,7', sa: 0.4, branch: '161,98,7', ba: 0.4, rim: '180,112,56', ra: 0.34, style: 'stardust' },
+    },
+    grass: {
+      dark: { haze: '74,222,128', h0: 0.12, h1: 0.045, speck: '134,239,172', sa: 0.6, branch: '74,222,128', ba: 0.75, rim: '134,239,172', ra: 0.4, style: 'twig' },
+      light: { haze: '22,163,74', h0: 0.12, h1: 0.045, speck: '21,128,61', sa: 0.55, branch: '22,163,74', ba: 0.7, rim: '34,197,94', ra: 0.38, style: 'twig' },
+    },
+    constellation: {
+      dark: { haze: '129,140,248', h0: 0.13, h1: 0.05, speck: '224,231,255', sa: 0.9, branch: '165,180,252', ba: 0.65, rim: '165,180,252', ra: 0.44, style: 'stardust' },
+      light: { haze: '79,70,229', h0: 0.12, h1: 0.045, speck: '67,56,202', sa: 0.75, branch: '79,70,229', ba: 0.6, rim: '99,102,241', ra: 0.4, style: 'stardust' },
+    },
+    breath: {
+      dark: { haze: '94,234,212', h0: 0.14, h1: 0.05, speck: '153,246,228', sa: 0.45, branch: '94,234,212', ba: 0.5, rim: '153,246,228', ra: 0.44, style: 'moon' },
+      light: { haze: '13,148,136', h0: 0.13, h1: 0.045, speck: '15,118,110', sa: 0.45, branch: '13,148,136', ba: 0.5, rim: '20,184,166', ra: 0.42, style: 'moon' },
+    },
+    momentum: {
+      dark: { haze: '56,189,248', h0: 0.13, h1: 0.05, speck: '250,204,21', sa: 0.75, branch: '52,211,153', ba: 0.65, rim: '125,211,252', ra: 0.44, style: 'aurora' },
+      light: { haze: '2,132,199', h0: 0.12, h1: 0.045, speck: '217,119,6', sa: 0.7, branch: '5,150,105', ba: 0.6, rim: '14,165,233', ra: 0.42, style: 'aurora' },
     },
   };
 
@@ -373,6 +452,88 @@
     }
   }
 
+
+  function drawSpiderWeb(ctx, scale, grow, palette) {
+    const rMax = 88 * scale * grow;
+    if (rMax < 6) return;
+    ctx.strokeStyle = `rgba(${palette.branch},${0.34 * palette.ba * grow})`;
+    ctx.lineWidth = 0.7;
+    const rays = 6;
+    for (let i = 0; i <= rays; i++) {
+      const a = (i / rays) * (Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * rMax, Math.sin(a) * rMax);
+      ctx.stroke();
+    }
+    for (let ring = 1; ring <= 4; ring++) {
+      const rr = (rMax * ring) / 4;
+      ctx.beginPath();
+      for (let i = 0; i <= rays; i++) {
+        const a = (i / rays) * (Math.PI / 2);
+        const x = Math.cos(a) * rr;
+        const y = Math.sin(a) * rr;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  }
+
+  function drawInkBlots(ctx, seed, span, grow, palette) {
+    const rand = createRng(seed + 707);
+    for (let i = 0; i < 8; i++) {
+      const d = rand() * span * 0.65;
+      const a = rand() * (Math.PI / 2);
+      const x = Math.cos(a) * d;
+      const y = Math.sin(a) * d;
+      const r = (6 + rand() * 18) * grow;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(${palette.branch},${0.18 * grow})`);
+      g.addColorStop(0.6, `rgba(${palette.branch},${0.06 * grow})`);
+      g.addColorStop(1, `rgba(${palette.branch},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function drawPrismCaustics(ctx, style, span, grow, palette) {
+    if (style === 'prism') {
+      const cols = ['rgba(244,114,182,0.12)', 'rgba(250,204,21,0.1)', 'rgba(52,211,153,0.11)', 'rgba(56,189,248,0.12)', 'rgba(167,139,250,0.12)'];
+      for (let i = 0; i < cols.length; i++) {
+        ctx.fillStyle = cols[i];
+        ctx.globalAlpha = clamp01(grow);
+        ctx.beginPath();
+        ctx.moveTo(i * 14, 0);
+        ctx.lineTo(i * 14 + 24, 0);
+        ctx.lineTo(0, i * 14 + 24);
+        ctx.lineTo(0, i * 14);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (style === 'caustics') {
+      ctx.strokeStyle = `rgba(${palette.branch},${0.24 * grow})`;
+      ctx.lineWidth = 0.85;
+      for (let i = 0; i < 5; i++) {
+        const r = (18 + i * 18) * grow;
+        ctx.beginPath();
+        for (let a = 0; a <= Math.PI / 2; a += 0.15) {
+          const rr = r + Math.sin(a * 6 + i * 1.4) * 5;
+          const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+          if (a === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+    } else if (style === 'leak') {
+      const lg = ctx.createRadialGradient(0, 0, 0, 12, 12, span * 0.9);
+      lg.addColorStop(0, `rgba(${palette.haze},${0.24 * grow})`);
+      lg.addColorStop(0.45, `rgba(253,186,116,${0.1 * grow})`);
+      lg.addColorStop(1, 'rgba(251,146,60,0)');
+      ctx.fillStyle = lg;
+      ctx.fillRect(0, 0, span, span);
+    }
+  }
+
   function drawCornerEffect(ctx, ox, oy, sx, sy, scale, seed, grow, radius, palette) {
     const span = 175 * scale * (0.25 + 0.75 * grow);
     if (span <= 1) return;
@@ -455,6 +616,12 @@
       drawCircuitTraces(ctx, seed, scale, grow, palette);
     } else if (palette.style === 'droplets') {
       drawDroplets(ctx, seed, span, grow, palette);
+    } else if (palette.style === 'web') {
+      drawSpiderWeb(ctx, scale, grow, palette);
+    } else if (palette.style === 'ink') {
+      drawInkBlots(ctx, seed, span, grow, palette);
+    } else if (palette.style === 'prism' || palette.style === 'caustics' || palette.style === 'leak') {
+      drawPrismCaustics(ctx, palette.style, span, grow, palette);
     }
 
     // 5. 贴合圆角的高光边缘线
@@ -1256,6 +1423,665 @@
     };
   }
 
+
+  // 4.9 万圣节小幽灵与蝙蝠
+  function createHalloweenTopEngine() {
+    const rand = createRng(211);
+    const ghosts = [];
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let spook = 0;
+    function makeGhost(i) {
+      return {
+        x: 30 + rand() * Math.max(20, canvasW - 60),
+        y: 26 + rand() * Math.max(10, ridge.y - 44),
+        vx: (i % 2 === 0 ? 1 : -1) * (10 + rand() * 10),
+        ph: rand() * 6.28, r: 5 + rand() * 2.5, bat: i >= 3,
+      };
+    }
+    return {
+      resize(w, h, r) {
+        canvasW = w; canvasH = h; ridge = r;
+        if (ghosts.length === 0 && canvasW > 0) for (let i = 0; i < 5; i++) ghosts.push(makeGhost(i));
+      },
+      puff(_c, decay) { spook = decay < 0.2 ? 1.2 : 0.4; },
+      hasActivePuffs() { return spook > 0; },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0) return;
+        if (spook > 0) spook = Math.max(0, spook - dt * 1.4);
+        for (const g of ghosts) {
+          if (dt > 0) {
+            g.x += g.vx * (1 + spook * 1.8) * dt;
+            if (g.x < 16 || g.x > canvasW - 16) g.vx = -g.vx;
+          }
+          const gy = g.y + Math.sin(timeSec * 2 + g.ph) * 6 - spook * 12;
+          ctx.save();
+          ctx.translate(g.x, gy);
+          if (g.bat) {
+            const flap = Math.sin(timeSec * 10 + g.ph) * 3;
+            ctx.strokeStyle = isLight ? 'rgba(88,28,135,0.55)' : 'rgba(216,180,254,0.65)';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(-6, flap); ctx.quadraticCurveTo(-3, -3, 0, 0);
+            ctx.quadraticCurveTo(3, -3, 6, flap);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = isLight ? 'rgba(126,34,206,0.28)' : 'rgba(243,232,255,0.42)';
+            ctx.beginPath();
+            ctx.arc(0, 0, g.r, Math.PI, 0);
+            ctx.lineTo(g.r, g.r * 1.1);
+            ctx.lineTo(g.r * 0.35, g.r * 0.7);
+            ctx.lineTo(0, g.r * 1.1);
+            ctx.lineTo(-g.r * 0.35, g.r * 0.7);
+            ctx.lineTo(-g.r, g.r * 1.1);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = isLight ? 'rgba(88,28,135,0.6)' : 'rgba(30,27,75,0.7)';
+            ctx.beginPath(); ctx.arc(-1.8, -0.5, 0.9, 0, Math.PI * 2); ctx.arc(1.8, -0.5, 0.9, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.restore();
+        }
+      },
+    };
+  }
+
+  // 4.10 银河星桥（左右星尘向中央汇合）
+  function createQixiTopEngine() {
+    const rand = createRng(223);
+    const stars = [];
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let flare = 0;
+    function resetStar(s) {
+      s.side = rand() > 0.5 ? 1 : -1;
+      s.t = rand();
+      s.speed = 0.14 + rand() * 0.18;
+      s.spread = (rand() - 0.5) * 18;
+      s.r = 0.7 + rand() * 1.1;
+      s.rose = rand() > 0.5;
+      return s;
+    }
+    return {
+      resize(w, h, r) {
+        canvasW = w; canvasH = h; ridge = r;
+        if (stars.length === 0 && canvasW > 0) for (let i = 0; i < 36; i++) stars.push(resetStar({}));
+      },
+      puff(_c, decay) { flare = decay < 0.2 ? 1.0 : 0.4; },
+      hasActivePuffs() { return flare > 0; },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0) return;
+        if (flare > 0) flare = Math.max(0, flare - dt * 1.5);
+        const cx = ridge.x + ridge.w / 2;
+        const cy = ridge.y - 24;
+        for (const s of stars) {
+          if (dt > 0) { s.t += s.speed * dt; if (s.t > 1) { resetStar(s); s.t = 0; } }
+          const x = s.side > 0 ? ridge.x + 18 + (cx - ridge.x - 18) * s.t : ridge.x + ridge.w - 18 - (ridge.w / 2 - 18) * s.t;
+          const arch = Math.sin(s.t * Math.PI) * 16;
+          const y = ridge.y - 6 - arch + s.spread * (1 - s.t * 0.7);
+          const alpha = Math.sin(s.t * Math.PI) * 0.85;
+          ctx.globalAlpha = clamp01(alpha);
+          ctx.fillStyle = s.rose ? (isLight ? '#db2777' : '#f9a8d4') : (isLight ? '#4f46e5' : '#bae6fd');
+          ctx.beginPath(); ctx.arc(x, y, s.r, 0, Math.PI * 2); ctx.fill();
+        }
+        // 中央交汇星芒
+        const starR = 8 + flare * 16 + Math.sin(timeSec * 3) * 2;
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, starR);
+        g.addColorStop(0, isLight ? `rgba(219,39,119,${0.55 + flare * 0.35})` : `rgba(255,240,248,${0.65 + flare * 0.35})`);
+        g.addColorStop(1, 'rgba(244,114,182,0)');
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(cx, cy, starR, 0, Math.PI * 2); ctx.fill();
+      },
+    };
+  }
+
+  // 4.11 水墨涟漪
+  function createInkTopEngine() {
+    const rand = createRng(239);
+    const wisps = [];
+    const rings = [];
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let sweep = -1;
+    return {
+      resize(w, h, r) {
+        canvasW = w; canvasH = h; ridge = r;
+        if (wisps.length === 0 && canvasW > 0) {
+          for (let i = 0; i < 6; i++) wisps.push({ x: 30 + rand() * Math.max(20, canvasW - 60), y: ridge.y - 16 - rand() * 34, r: 16 + rand() * 20, vx: (rand() - 0.5) * 8, ph: rand() * 6 });
+        }
+      },
+      puff(_c, decay) {
+        if (decay < 0.2) sweep = 0;
+        else if (ridge.w > 40) rings.push({ x: ridge.x + 24 + rand() * (ridge.w - 48), y: ridge.y - 2, r: 2, maxR: 18 + rand() * 14, life: 0, max: 0.9 });
+      },
+      hasActivePuffs() { return rings.length > 0 || sweep >= 0; },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0) return;
+        const rgb = isLight ? '30,41,59' : '203,213,225';
+        for (const w of wisps) {
+          if (dt > 0) { w.x += w.vx * dt; if (w.x < 20 || w.x > canvasW - 20) w.vx = -w.vx; }
+          const g = ctx.createRadialGradient(w.x, w.y + Math.sin(timeSec + w.ph) * 4, 0, w.x, w.y, w.r);
+          g.addColorStop(0, `rgba(${rgb},${isLight ? 0.14 : 0.16})`);
+          g.addColorStop(1, `rgba(${rgb},0)`);
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.strokeStyle = `rgb(${rgb})`;
+        ctx.lineWidth = 1;
+        for (let i = rings.length - 1; i >= 0; i--) {
+          const rg = rings[i]; rg.life += dt;
+          if (rg.life > rg.max) { rings.splice(i, 1); continue; }
+          const t = rg.life / rg.max;
+          ctx.globalAlpha = clamp01(0.45 * (1 - t));
+          ctx.beginPath(); ctx.ellipse(rg.x, rg.y, rg.r + rg.maxR * t, (rg.r + rg.maxR * t) * 0.35, 0, Math.PI, 0); ctx.stroke();
+        }
+        if (sweep >= 0) {
+          sweep += dt * 1.5;
+          if (sweep > 1.2) sweep = -1;
+          else {
+            const sx = ridge.x + 18 + (ridge.w - 36) * sweep;
+            const g = ctx.createLinearGradient(sx - 50, 0, sx + 10, 0);
+            g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(0.7, `rgba(${rgb},0.35)`); g.addColorStop(1, `rgba(${rgb},0)`);
+            ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(ridge.x + 18, ridge.y - 10, Math.max(0, ridge.w - 36), 10);
+          }
+        }
+        ctx.globalAlpha = 1;
+      },
+    };
+  }
+
+  // 4.12 蒲公英绒毛
+  function createDandelionTopEngine() {
+    const rand = createRng(251);
+    const seeds = [];
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let wind = 0;
+    function resetSeed(s, fromLeft) {
+      s.x = fromLeft ? -8 : rand() * canvasW;
+      s.y = fromLeft ? 10 + rand() * Math.max(10, ridge.y - 20) : rand() * Math.max(10, ridge.y - 6);
+      s.vx = 10 + rand() * 14; s.vy = 2 + rand() * 5;
+      s.ph = rand() * 6.28; s.r = 2.8 + rand() * 1.6; s.rot = (rand() - 0.5) * 0.5;
+      return s;
+    }
+    return {
+      resize(w, h, r) {
+        canvasW = w; canvasH = h; ridge = r;
+        if (seeds.length === 0 && canvasW > 0) for (let i = 0; i < 14; i++) seeds.push(resetSeed({}, false));
+      },
+      puff(_c, decay) { wind = decay < 0.2 ? 3.0 : 1.0; },
+      hasActivePuffs() { return wind > 0.05; },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0) return;
+        if (wind > 0) wind = Math.max(0, wind - dt * 2.2);
+        const col = isLight ? 'rgba(71,85,105,0.68)' : 'rgba(241,245,249,0.78)';
+        ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 0.75;
+        for (const s of seeds) {
+          if (dt > 0) {
+            s.x += (s.vx + wind * 55) * dt;
+            s.y += (s.vy - wind * 18 + Math.sin(timeSec * 1.8 + s.ph) * 6) * dt;
+            if (s.x > canvasW + 12 || s.y < -12 || s.y > ridge.y + 8) resetSeed(s, true);
+          }
+          ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot + wind * 0.15);
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, s.r * 1.7); ctx.stroke();
+          for (let k = -2; k <= 2; k++) {
+            const a = -Math.PI / 2 + k * 0.34;
+            ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * s.r, Math.sin(a) * s.r); ctx.stroke();
+          }
+          ctx.beginPath(); ctx.arc(0, s.r * 1.8, 0.9, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+      },
+    };
+  }
+
+  // 4.13 棱镜色散光带
+  function createPrismTopEngine() {
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let sweep = -1, pulse = 0;
+    return {
+      resize(w, h, r) { canvasW = w; canvasH = h; ridge = r; },
+      puff(_c, decay) { if (decay < 0.2) sweep = 0; else pulse = 0.8; },
+      hasActivePuffs() { return sweep >= 0 || pulse > 0.01; },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0 || ridge.w <= 40) return;
+        if (pulse > 0) pulse = Math.max(0, pulse - dt * 2.2);
+        if (sweep >= 0) { sweep += dt * 1.8; if (sweep > 1.2) sweep = -1; }
+        const x0 = ridge.x + 18, x1 = ridge.x + ridge.w - 18, span = x1 - x0;
+        const shift = (Math.sin(timeSec * 0.65) * 0.5 + 0.5) * span * 0.4;
+        const grad = ctx.createLinearGradient(x0 + shift - 60, ridge.y, x1 - shift + 60, ridge.y);
+        const a = (isLight ? 0.42 : 0.58) + pulse * 0.25;
+        grad.addColorStop(0, 'rgba(244,114,182,0)');
+        grad.addColorStop(0.2, `rgba(244,114,182,${a})`);
+        grad.addColorStop(0.4, `rgba(250,204,21,${a})`);
+        grad.addColorStop(0.6, `rgba(52,211,153,${a})`);
+        grad.addColorStop(0.8, `rgba(56,189,248,${a})`);
+        grad.addColorStop(1, 'rgba(167,139,250,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(x0, ridge.y - 2.2, span, 2.6);
+        // 柔光晕
+        const g2 = ctx.createLinearGradient(0, ridge.y - 18, 0, ridge.y + 1);
+        g2.addColorStop(0, 'rgba(255,255,255,0)');
+        g2.addColorStop(1, isLight ? 'rgba(99,102,241,0.12)' : 'rgba(196,224,255,0.16)');
+        ctx.fillStyle = g2;
+        ctx.fillRect(x0, ridge.y - 18, span, 18);
+        if (sweep >= 0) {
+          const sx = x0 + span * sweep;
+          const sg = ctx.createRadialGradient(sx, ridge.y - 1, 0, sx, ridge.y - 1, 44);
+          sg.addColorStop(0, 'rgba(255,255,255,0.9)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = sg; ctx.fillRect(x0, ridge.y - 14, span, 16);
+        }
+      },
+    };
+  }
+
+  // 4.14 深海焦散气泡
+  function createCausticsTopEngine() {
+    const rand = createRng(263);
+    const bubbles = [];
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    function resetB(b, fromBottom) {
+      b.x = ridge.x + 20 + rand() * Math.max(10, ridge.w - 40);
+      b.y = fromBottom ? ridge.y : rand() * Math.max(10, ridge.y);
+      b.vy = -(12 + rand() * 18); b.r = 1.2 + rand() * 2.4; b.ph = rand() * 6.28; b.once = false;
+      return b;
+    }
+    return {
+      resize(w, h, r) {
+        canvasW = w; canvasH = h; ridge = r;
+        if (bubbles.length === 0 && canvasW > 0) for (let i = 0; i < 14; i++) bubbles.push(resetB({}, false));
+      },
+      puff(c, decay) {
+        const n = decay < 0.2 ? 12 : Math.min(3, c);
+        for (let i = 0; i < n; i++) {
+          const b = resetB({}, true); b.vy = -(24 + rand() * 26); b.once = true; bubbles.push(b);
+        }
+      },
+      hasActivePuffs() { return bubbles.some((b) => b.once); },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0) return;
+        const stroke = isLight ? 'rgba(14,116,184,0.52)' : 'rgba(186,230,253,0.62)';
+        for (let i = bubbles.length - 1; i >= 0; i--) {
+          const b = bubbles[i];
+          if (dt > 0) {
+            b.y += b.vy * dt; b.x += Math.sin(timeSec * 2 + b.ph) * 6 * dt;
+            if (b.y < 2) { if (b.once) { bubbles.splice(i, 1); continue; } resetB(b, true); }
+          }
+          const alpha = clamp01(b.y / 20) * clamp01((ridge.y - b.y + 8) / 14);
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = stroke; ctx.lineWidth = 0.8;
+          ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,0.65)';
+          ctx.beginPath(); ctx.arc(b.x - b.r * 0.3, b.y - b.r * 0.3, Math.max(0.5, b.r * 0.25), 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      },
+    };
+  }
+
+  // 4.15 胶片微尘
+  function createFilmTopEngine() {
+    const rand = createRng(277);
+    const specks = [];
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let warmFlash = 0;
+    return {
+      resize(w, h, r) {
+        canvasW = w; canvasH = h; ridge = r;
+        if (specks.length === 0 && canvasW > 0) {
+          for (let i = 0; i < 16; i++) specks.push({ x: rand() * canvasW, y: 8 + rand() * Math.max(10, ridge.y - 12), vx: (rand() - 0.5) * 6, vy: (rand() - 0.5) * 4, r: 0.6 + rand() * 0.9, ph: rand() * 6 });
+        }
+      },
+      puff(_c, decay) { warmFlash = decay < 0.2 ? 0.9 : 0.3; },
+      hasActivePuffs() { return warmFlash > 0.02; },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0) return;
+        if (warmFlash > 0) warmFlash = Math.max(0, warmFlash - dt * 1.6);
+        const col = isLight ? '180,83,9' : '254,243,199';
+        ctx.fillStyle = `rgb(${col})`;
+        for (const s of specks) {
+          if (dt > 0) {
+            s.x += s.vx * dt; s.y += s.vy * dt;
+            if (s.x < 8 || s.x > canvasW - 8) s.vx = -s.vx;
+            if (s.y < 8 || s.y > ridge.y - 6) s.vy = -s.vy;
+          }
+          ctx.globalAlpha = clamp01(0.2 + 0.35 * Math.abs(Math.sin(timeSec * 1.2 + s.ph)));
+          ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+        }
+        if (warmFlash > 0) {
+          const g = ctx.createLinearGradient(0, ridge.y - 24, 0, ridge.y + 1);
+          g.addColorStop(0, 'rgba(251,146,60,0)'); g.addColorStop(1, `rgba(251,146,60,${warmFlash * 0.22})`);
+          ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(ridge.x + 16, ridge.y - 24, Math.max(0, ridge.w - 32), 24);
+        }
+        ctx.globalAlpha = 1;
+      },
+    };
+  }
+
+  // 4.16 液态金属扫边
+  function createLiquidTopEngine() {
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let boost = 0;
+    return {
+      resize(w, h, r) { canvasW = w; canvasH = h; ridge = r; },
+      puff(_c, decay) { boost = decay < 0.2 ? 2.2 : 0.8; },
+      hasActivePuffs() { return boost > 0.02; },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0 || ridge.w <= 40) return;
+        if (boost > 0) boost = Math.max(0, boost - dt * 1.8);
+        const x0 = ridge.x + 18, x1 = ridge.x + ridge.w - 18, span = x1 - x0;
+        const pos = ((timeSec * (0.28 + boost * 0.35)) % 1.4) - 0.2;
+        const cx = x0 + span * pos;
+        const grad = ctx.createLinearGradient(cx - 80, ridge.y, cx + 80, ridge.y);
+        const rgb = isLight ? '71,85,105' : '241,245,249';
+        grad.addColorStop(0, `rgba(${rgb},0)`);
+        grad.addColorStop(0.5, `rgba(${rgb},${isLight ? 0.72 : 0.9})`);
+        grad.addColorStop(1, `rgba(${rgb},0)`);
+        ctx.strokeStyle = grad; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(x0, ridge.y); ctx.lineTo(x1, ridge.y); ctx.stroke();
+      },
+    };
+  }
+
+  // 4.17 极简打字声波（示波器）
+  function createWaveTopEngine() {
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let amp = 0, phase = 0;
+    return {
+      resize(w, h, r) { canvasW = w; canvasH = h; ridge = r; },
+      puff(_c, decay) { amp = Math.min(18, amp + (decay < 0.2 ? 16 : 6.5)); },
+      hasActivePuffs() { return amp > 0.15; },
+      stepAndDraw(ctx, _timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0 || ridge.w <= 40) return;
+        if (dt > 0) { amp *= Math.pow(0.08, dt); phase += dt * 14; }
+        const x0 = ridge.x + 18, x1 = ridge.x + ridge.w - 18, span = x1 - x0;
+        const rgb = isLight ? '37,99,235' : '125,211,252';
+        ctx.strokeStyle = `rgba(${rgb},${0.3 + Math.min(0.65, amp / 14)})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        for (let x = x0; x <= x1; x += 3) {
+          const u = (x - x0) / span;
+          const env = Math.sin(u * Math.PI);
+          const y = ridge.y - 2 - Math.sin(u * 22 + phase) * amp * env;
+          if (x === x0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      },
+    };
+  }
+
+  // 4.18 重力细沙流
+  function createSandTopEngine() {
+    const rand = createRng(293);
+    const grains = [];
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let shift = 0, targetShift = 0;
+    return {
+      resize(w, h, r) { canvasW = w; canvasH = h; ridge = r; },
+      puff(c, decay) {
+        targetShift += decay < 0.2 ? 42 : 10;
+        const n = decay < 0.2 ? 20 : Math.min(6, c);
+        for (let i = 0; i < n; i++) {
+          grains.push({ x: ridge.x + 22 + rand() * Math.max(10, ridge.w - 44), y: ridge.y - 2, vx: 20 + rand() * 36, vy: -(8 + rand() * 20), life: 0, max: 0.6 + rand() * 0.4 });
+        }
+      },
+      hasActivePuffs() { return grains.length > 0 || Math.abs(targetShift - shift) > 0.2; },
+      stepAndDraw(ctx, _timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0 || ridge.w <= 40) return;
+        shift += (targetShift - shift) * Math.min(1, dt * 4);
+        const x0 = ridge.x + 18, x1 = ridge.x + ridge.w - 18, span = x1 - x0;
+        const g = ctx.createLinearGradient(0, ridge.y - 7, 0, ridge.y + 2);
+        g.addColorStop(0, isLight ? 'rgba(217,119,6,0.85)' : 'rgba(253,224,138,0.92)');
+        g.addColorStop(1, isLight ? 'rgba(180,83,9,0.75)' : 'rgba(217,158,64,0.85)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.moveTo(x0, ridge.y + 1);
+        for (let x = x0; x <= x1; x += 3) {
+          const edge = clamp01(Math.min(x - x0, x1 - x) / 24);
+          const h = (2.2 + 1.6 * Math.sin((x + shift) * 0.035) + 0.8 * Math.sin((x + shift) * 0.09)) * edge;
+          ctx.lineTo(x, ridge.y - h);
+        }
+        ctx.lineTo(x1, ridge.y + 1); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = isLight ? '#d97706' : '#fde68a';
+        for (let i = grains.length - 1; i >= 0; i--) {
+          const p = grains[i]; p.life += dt;
+          if (p.life > p.max) { grains.splice(i, 1); continue; }
+          p.vy += 55 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+          ctx.globalAlpha = clamp01(1 - p.life / p.max);
+          ctx.fillRect(p.x, p.y, 1.4, 1.4);
+        }
+        ctx.globalAlpha = 1;
+      },
+    };
+  }
+
+  // 4.19 顶边漫步小猫
+  function createCatTopEngine() {
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let x = 80, dir = 1, speed = 18, state = 'walk', stateTimer = 4, jumpY = 0, jumpVy = 0;
+    return {
+      resize(w, h, r) {
+        canvasW = w; canvasH = h; ridge = r;
+        if (x < ridge.x + 28 || x > ridge.x + ridge.w - 28) x = ridge.x + Math.min(80, ridge.w / 2);
+      },
+      puff(_c, decay) {
+        if (decay < 0.2) { jumpVy = -68; state = 'walk'; stateTimer = 3; }
+        else { state = 'walk'; speed = 42; stateTimer = 1.6; }
+      },
+      hasActivePuffs() { return jumpY < 0 || speed > 20; },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0 || ridge.w <= 60) return;
+        const minX = ridge.x + 26, maxX = ridge.x + ridge.w - 26;
+        if (dt > 0) {
+          speed += (18 - speed) * Math.min(1, dt * 2.5);
+          stateTimer -= dt;
+          if (stateTimer <= 0) {
+            state = state === 'walk' ? 'sit' : 'walk';
+            stateTimer = state === 'sit' ? 2.5 : 4.5;
+          }
+          if (state === 'walk') {
+            x += dir * speed * dt;
+            if (x > maxX) { x = maxX; dir = -1; }
+            if (x < minX) { x = minX; dir = 1; }
+          }
+          if (jumpY < 0 || jumpVy !== 0) {
+            jumpVy += 220 * dt; jumpY += jumpVy * dt;
+            if (jumpY >= 0) { jumpY = 0; jumpVy = 0; }
+          }
+        }
+        const col = isLight ? 'rgba(51,65,85,0.85)' : 'rgba(241,245,249,0.88)';
+        ctx.save();
+        ctx.translate(x, ridge.y + jumpY);
+        ctx.scale(dir, 1);
+        ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+        // 身体
+        ctx.beginPath();
+        if (state === 'sit') ctx.ellipse(0, -4.5, 4.5, 4.5, 0, 0, Math.PI * 2);
+        else ctx.ellipse(0, -4.5, 6.5, 3.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // 头与耳朵
+        const hx = state === 'sit' ? 2.2 : 5.5, hy = state === 'sit' ? -9.5 : -7.5;
+        ctx.beginPath(); ctx.arc(hx, hy, 3.1, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(hx - 2.2, hy - 2); ctx.lineTo(hx - 1.2, hy - 5.2); ctx.lineTo(hx, hy - 2.5); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(hx + 0.4, hy - 2.5); ctx.lineTo(hx + 2.0, hy - 5.2); ctx.lineTo(hx + 2.6, hy - 1.8); ctx.fill();
+        // 摇摆尾巴
+        const wag = Math.sin(timeSec * (state === 'sit' ? 3 : 6)) * 3.5;
+        ctx.beginPath(); ctx.moveTo(state === 'sit' ? -3.5 : -6, -4.5);
+        ctx.quadraticCurveTo(-9.5, -8 + wag, -8.5 + wag * 0.4, -12);
+        ctx.stroke();
+        // 脚步
+        if (state === 'walk') {
+          const step = Math.sin(timeSec * (speed * 0.55)) * 2.2;
+          ctx.beginPath(); ctx.moveTo(-3.5, -2); ctx.lineTo(-3.5 + step, 0); ctx.moveTo(3.5, -2); ctx.lineTo(3.5 - step, 0); ctx.stroke();
+        }
+        ctx.restore();
+      },
+    };
+  }
+
+  // 4.20 微风草叶
+  function createGrassTopEngine() {
+    const rand = createRng(311);
+    const blades = [];
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let gust = 0;
+    return {
+      resize(w, h, r) {
+        canvasW = w; canvasH = h; ridge = r;
+        blades.length = 0;
+        if (ridge.w > 50) {
+          const count = Math.min(28, Math.max(10, Math.floor(ridge.w / 24)));
+          for (let i = 0; i < count; i++) {
+            blades.push({
+              x: ridge.x + 22 + ((ridge.w - 44) * i) / Math.max(1, count - 1) + (rand() - 0.5) * 8,
+              h: 9 + rand() * 11, ph: rand() * 6.28, lean: (rand() - 0.5) * 4,
+            });
+          }
+        }
+      },
+      puff(_c, decay) { gust = decay < 0.2 ? 14 : 4.5; },
+      hasActivePuffs() { return gust > 0.1; },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0) return;
+        if (gust > 0) gust *= Math.pow(0.08, dt);
+        ctx.strokeStyle = isLight ? 'rgba(22,163,74,0.62)' : 'rgba(134,239,172,0.68)';
+        ctx.lineWidth = 1.1; ctx.lineCap = 'round';
+        for (const b of blades) {
+          const sway = Math.sin(timeSec * 1.8 + b.ph) * 3.5 + b.lean + gust;
+          ctx.beginPath();
+          ctx.moveTo(b.x, ridge.y + 0.5);
+          ctx.quadraticCurveTo(b.x + sway * 0.4, ridge.y - b.h * 0.55, b.x + sway, ridge.y - b.h);
+          ctx.stroke();
+        }
+      },
+    };
+  }
+
+  // 4.21 星空星座连线
+  function createConstellationTopEngine() {
+    const rand = createRng(331);
+    const pts = [];
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let twinkleBoost = 0;
+    return {
+      resize(w, h, r) {
+        canvasW = w; canvasH = h; ridge = r;
+        if (pts.length === 0 && canvasW > 0) {
+          for (let i = 0; i < 16; i++) {
+            pts.push({ x: 20 + rand() * Math.max(10, canvasW - 40), y: 12 + rand() * Math.max(10, ridge.y - 18), vx: (rand() - 0.5) * 10, vy: (rand() - 0.5) * 6, r: 1 + rand() * 1.1, ph: rand() * 6 });
+          }
+        }
+      },
+      puff(_c, decay) { twinkleBoost = decay < 0.2 ? 1.0 : 0.45; },
+      hasActivePuffs() { return twinkleBoost > 0.02; },
+      stepAndDraw(ctx, timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0) return;
+        if (twinkleBoost > 0) twinkleBoost = Math.max(0, twinkleBoost - dt * 1.5);
+        const rgb = isLight ? '79,70,229' : '199,210,254';
+        for (const p of pts) {
+          if (dt > 0) {
+            p.x += p.vx * dt; p.y += p.vy * dt;
+            if (p.x < 14 || p.x > canvasW - 14) p.vx = -p.vx;
+            if (p.y < 10 || p.y > ridge.y - 6) p.vy = -p.vy;
+          }
+        }
+        ctx.lineWidth = 0.7;
+        for (let i = 0; i < pts.length; i++) {
+          for (let j = i + 1; j < pts.length; j++) {
+            const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+            if (d < 68) {
+              ctx.strokeStyle = `rgba(${rgb},${clamp01((1 - d / 68) * (0.38 + twinkleBoost * 0.35))})`;
+              ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[j].x, pts[j].y); ctx.stroke();
+            }
+          }
+        }
+        ctx.fillStyle = `rgb(${rgb})`;
+        for (const p of pts) {
+          ctx.globalAlpha = clamp01(0.45 + 0.45 * Math.sin(timeSec * 2.4 + p.ph) + twinkleBoost * 0.3);
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      },
+    };
+  }
+
+  // 4.22 专注呼吸灯（4秒吸气 / 4秒呼气）
+  function createBreathTopEngine() {
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    return {
+      resize(w, h, r) { canvasW = w; canvasH = h; ridge = r; },
+      puff() {},
+      hasActivePuffs() { return false; },
+      stepAndDraw(ctx, timeSec, _dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0 || ridge.w <= 40) return;
+        const breath = 0.5 - 0.5 * Math.cos((timeSec / 8) * Math.PI * 2);
+        const x0 = ridge.x + 20, x1 = ridge.x + ridge.w - 20, span = x1 - x0;
+        const h = 8 + breath * 18;
+        const rgb = isLight ? '13,148,136' : '94,234,212';
+        const g = ctx.createLinearGradient(0, ridge.y - h, 0, ridge.y + 1);
+        g.addColorStop(0, `rgba(${rgb},0)`);
+        g.addColorStop(1, `rgba(${rgb},${(0.12 + breath * 0.24).toFixed(3)})`);
+        ctx.fillStyle = g;
+        ctx.fillRect(x0, ridge.y - h, span, h);
+        ctx.strokeStyle = `rgba(${rgb},${(0.25 + breath * 0.55).toFixed(3)})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(x0, ridge.y); ctx.lineTo(x1, ridge.y); ctx.stroke();
+      },
+    };
+  }
+
+  // 4.23 输入速度热力反馈（蓝 -> 青绿 -> 暖金）
+  function createMomentumTopEngine() {
+    const rand = createRng(353);
+    const dots = [];
+    let canvasW = 0, canvasH = 0, ridge = { x: 0, y: 0, w: 0 };
+    let heat = 0;
+    return {
+      resize(w, h, r) {
+        canvasW = w; canvasH = h; ridge = r;
+        if (dots.length === 0 && canvasW > 0) {
+          for (let i = 0; i < 20; i++) dots.push({ x: ridge.x + 20 + rand() * Math.max(10, ridge.w - 40), y: ridge.y - 3 - rand() * 24, vx: (rand() > 0.5 ? 1 : -1) * (14 + rand() * 18), r: 1 + rand() * 1.1 });
+        }
+      },
+      puff(_c, decay) { heat = Math.min(1, heat + (decay < 0.2 ? 0.55 : 0.18)); },
+      hasActivePuffs() { return heat > 0.02; },
+      stepAndDraw(ctx, _timeSec, dt, isLight) {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        if (canvasW <= 0 || ridge.w <= 40) return;
+        if (dt > 0) heat = Math.max(0, heat - dt * 0.32);
+        const rgb = heat < 0.45
+          ? (isLight ? '2,132,199' : '56,189,248')
+          : heat < 0.78
+            ? (isLight ? '5,150,105' : '52,211,153')
+            : (isLight ? '217,119,6' : '251,191,36');
+        const x0 = ridge.x + 18, x1 = ridge.x + ridge.w - 18;
+        ctx.strokeStyle = `rgba(${rgb},${0.28 + heat * 0.55})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(x0, ridge.y); ctx.lineTo(x1, ridge.y); ctx.stroke();
+        ctx.fillStyle = `rgb(${rgb})`;
+        for (const d of dots) {
+          if (dt > 0) {
+            d.x += d.vx * (1 + heat * 3.2) * dt;
+            if (d.x < x0) { d.x = x0; d.vx = Math.abs(d.vx); }
+            if (d.x > x1) { d.x = x1; d.vx = -Math.abs(d.vx); }
+          }
+          ctx.globalAlpha = clamp01(0.35 + heat * 0.55);
+          ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      },
+    };
+  }
+
   function createTopEngine(themeId) {
     switch (themeId) {
       case 'sakura': return createPetalLeafTopEngine('sakura');
@@ -1267,6 +2093,21 @@
       case 'ember': return createEmberTopEngine();
       case 'aurora': return createAuroraTopEngine();
       case 'circuit': return createCircuitTopEngine();
+      case 'halloween': return createHalloweenTopEngine();
+      case 'qixi': return createQixiTopEngine();
+      case 'ink': return createInkTopEngine();
+      case 'dandelion': return createDandelionTopEngine();
+      case 'prism': return createPrismTopEngine();
+      case 'caustics': return createCausticsTopEngine();
+      case 'film': return createFilmTopEngine();
+      case 'liquid': return createLiquidTopEngine();
+      case 'wave': return createWaveTopEngine();
+      case 'sand': return createSandTopEngine();
+      case 'cat': return createCatTopEngine();
+      case 'grass': return createGrassTopEngine();
+      case 'constellation': return createConstellationTopEngine();
+      case 'breath': return createBreathTopEngine();
+      case 'momentum': return createMomentumTopEngine();
       case 'snow':
       default: return createSnowTopEngine();
     }
@@ -1427,7 +2268,7 @@
       topRaf = 0;
       if (destroyed || document.hidden || !isIntersecting || !globalCfg.enableTop) { topLastDraw = topPrevTs = 0; return; }
       if (needsFixedTop) syncFixedTopRect();
-      const fastTheme = currentThemeId === 'rain' || currentThemeId === 'circuit' || currentThemeId === 'fireworks';
+      const fastTheme = ['rain', 'circuit', 'fireworks', 'wave', 'cat', 'liquid', 'momentum'].includes(currentThemeId);
       if (fastTheme || topEngine.hasActivePuffs() || topLastDraw === 0 || ts - topLastDraw >= 33) {
         const dt = topPrevTs > 0 ? Math.min(0.05, (ts - topPrevTs) / 1000) : 0.016;
         topLastDraw = topPrevTs = ts;
@@ -1743,7 +2584,7 @@
 
     const panel = document.createElement('div');
     panel.style.cssText =
-      'width:440px;max-width:92vw;background:#18181b;color:#f4f4f5;border:1px solid rgba(255,255,255,0.14);border-radius:12px;padding:16px;box-shadow:0 16px 48px rgba(0,0,0,0.55);';
+      'width:660px;max-width:94vw;max-height:84vh;overflow-y:auto;background:#18181b;color:#f4f4f5;border:1px solid rgba(255,255,255,0.14);border-radius:12px;padding:16px;box-shadow:0 16px 48px rgba(0,0,0,0.55);';
 
     function renderPanel() {
       const colorLabel = { auto: '自动配色', dark: '强制深色', light: '强制浅色' }[globalCfg.colorMode];
@@ -1761,7 +2602,7 @@
       header.append(title, closeBtn);
 
       const grid = document.createElement('div');
-      grid.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px;';
+      grid.style.cssText = 'display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:12px;';
 
       for (const t of THEMES) {
         const active = globalCfg.theme === t.id;
