@@ -1,6 +1,6 @@
 (() => {
   if (typeof window === 'undefined') return;
-  const fingerprint = window.__antigravityZhPatchRequestedFingerprint || 'app-2.38.0-20261204-r3';
+  const fingerprint = window.__antigravityZhPatchRequestedFingerprint || 'app-2.38.0-20261206-r23';
   if (window.__antigravityZhPatchInstalled === true && window.__observedDocument === document && window.__antigravityZhPatchFingerprint === fingerprint) return;
   const updating = window.__antigravityZhPatchInstalled === true && window.__observedDocument === document;
   if (typeof window.__antigravityZhPatchCleanup === 'function') window.__antigravityZhPatchCleanup();
@@ -242,29 +242,17 @@
     }
   }
 
-  // 把同一轮内的多个变更批次去重并累积到一个定时器，避免每个 MutationObserver 回调各建一个 timer。
+  // 同步微任务即时处理调度器：消除 setTimeout(0) 宏任务延迟，避免 DOM 挂载与浏览器绘制之间的闪烁
   function createFlushScheduler(flush) {
-    let timer = null;
-    let nodes = new Set();
-    let elements = new Set();
+    let isCancelled = false;
     const cancel = () => {
-      if (timer !== null) clearTimeout(timer);
-      timer = null;
-      nodes = new Set();
-      elements = new Set();
+      isCancelled = true;
     };
     const schedule = (newNodes, newElements) => {
-      for (const node of newNodes) nodes.add(node);
-      for (const element of newElements) elements.add(element);
-      if (timer !== null) return;
-      timer = setTimeout(() => {
-        timer = null;
-        const batchNodes = [...nodes];
-        const batchElements = [...elements];
-        nodes = new Set();
-        elements = new Set();
-        flush(batchNodes, batchElements);
-      }, 0);
+      if (isCancelled) return;
+      const batchNodes = [...new Set(newNodes)];
+      const batchElements = [...new Set(newElements)];
+      flush(batchNodes, batchElements);
     };
     return { schedule, cancel };
   }
@@ -2194,6 +2182,9 @@
       for (const mutation of mutations) {
         if (mutation.type === 'characterData') {
           const target = mutation.target;
+          // 若为本脚本刚刚写入的译文，直接跳过，避免重复处理
+          const textRecord = originals.texts.get(target);
+          if (textRecord && target.nodeValue === textRecord.zh) continue;
           target.__zh_patched = false;
           const parent = target.parentElement;
           const welcome = parent?.closest?.('[data-testid="coordinator-welcome"]');
@@ -2220,6 +2211,9 @@
           }
         } else if (mutation.type === 'attributes') {
           const target = mutation.target;
+          // 若为本脚本刚刚写入的属性译文，直接跳过
+          const attrRecord = originals.attrs.get(target)?.get(mutation.attributeName);
+          if (attrRecord && target.getAttribute(mutation.attributeName) === attrRecord.zh) continue;
           target.__zh_patched = false;
           // 容器身份变化时要重新扫描整个子树；仅翻译属性本身会漏掉此前
           // 因未命中白名单而尚未处理的 Settings 子节点。
@@ -2278,6 +2272,154 @@
     });
     mountToggleUI();
   }
+
+  // === 隐藏节日效果关闭提示（Hide snow），保留所有节日视觉效果 ===
+  (() => {
+    const HIDE_DISMISS_STYLE_ID = 'antigravity-hide-seasonal-dismiss-style';
+    function applyHideSeasonalDismiss() {
+      if (typeof document === 'undefined' || !document.head || typeof document.getElementById !== 'function') return;
+      let style = document.getElementById(HIDE_DISMISS_STYLE_ID);
+      if (!style) {
+        style = document.createElement('style');
+        style.id = HIDE_DISMISS_STYLE_ID;
+        document.head.appendChild(style);
+      }
+      style.textContent = [
+        '/* 隐藏 Hide snow 等节日效果关闭按钮，保留雪花等所有节日特效 */',
+        'button[data-testid="holiday-frost-dismiss-button"],',
+        'button[data-testid^="holiday-"][data-testid$="-dismiss-button"],',
+        'button[aria-label="Hide Seasonal Touches"] {',
+        '  display: none !important;',
+        '  visibility: hidden !important;',
+        '  opacity: 0 !important;',
+        '  pointer-events: none !important;',
+        '}'
+      ].join('\n');
+    }
+    if (document.head) {
+      applyHideSeasonalDismiss();
+    } else {
+      window.addEventListener('DOMContentLoaded', applyHideSeasonalDismiss, { once: true });
+    }
+  })();
+
+  // === Antigravity 2px 极简微圆角模块（内置集成，支持 Alt + B 切换） ===
+  (() => {
+    if (typeof window.__antigravityRadiusCleanup === 'function') {
+      try { window.__antigravityRadiusCleanup(); } catch (e) {}
+    }
+
+    const RADIUS_KEY = 'antigravity_radius_2px';
+    const STYLE_ID = 'antigravity-custom-radius-style';
+
+    function applyRadius(enabled) {
+      if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+      const staleIds = ['antigravity-custom-border-style', 'antigravity-custom-radius-test'];
+      for (const sid of staleIds) {
+        const el = document.getElementById(sid);
+        if (el && el.remove) el.remove();
+      }
+      let style = document.getElementById(STYLE_ID);
+      if (enabled) {
+        if (!style && document.head) {
+          style = document.createElement('style');
+          style.id = STYLE_ID;
+          style.textContent = [
+            '/* Antigravity 2px 极简微圆角模式 (border-radius: 2px) */',
+            '[class*="rounded"], [class*="rounded-"],',
+            'button, input, textarea, select, code, pre, kbd, a.agy-button,',
+            'div[role="button"], div[role="dialog"], div[role="tablist"], div[role="tab"],',
+            'div[role="menuitem"], div[role="tooltip"],',
+            '.agy-user-bubble, .agy-user-bubble-frame, .files-changed-header {',
+            '  border-radius: 2px !important;',
+            '}'
+          ].join('\n');
+          document.head.appendChild(style);
+        }
+      } else {
+        if (style && style.remove) style.remove();
+      }
+    }
+
+    let toastTimer = null;
+    function showToast(text) {
+      if (typeof document === 'undefined' || !document.body) return;
+      const id = 'antigravity-border-toast-container';
+      let container = document.getElementById(id);
+      if (!container) {
+        container = document.createElement('div');
+        container.id = id;
+        container.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:999999;display:flex;flex-direction:column;align-items:center;pointer-events:none;';
+        document.body.appendChild(container);
+      }
+      container.innerHTML = '';
+      if (toastTimer) {
+        clearTimeout(toastTimer);
+        toastTimer = null;
+      }
+      const toast = document.createElement('div');
+      toast.style.cssText = 'background:#18181b;color:#f4f4f5;border:1px solid rgba(255,255,255,0.22);border-radius:4px;padding:8px 18px;font-size:13px;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,0.6);opacity:0;transition:opacity 0.15s ease,transform 0.15s ease;transform:translateY(-8px);pointer-events:auto;user-select:none;';
+      toast.textContent = text;
+      container.appendChild(toast);
+      requestAnimationFrame(() => {
+        toast.style.opacity = '1';
+        toast.style.transform = 'translateY(0)';
+      });
+      toastTimer = setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-8px)';
+        setTimeout(() => {
+          if (toast.parentElement) toast.remove();
+        }, 200);
+      }, 1800);
+    }
+
+    function getStoredRadius() {
+      try {
+        const val = localStorage.getItem(RADIUS_KEY);
+        if (val === null) return true;
+        return val === '1' || val === 'true';
+      } catch (e) {
+        return true;
+      }
+    }
+
+    function setStoredRadius(enabled) {
+      try {
+        localStorage.setItem(RADIUS_KEY, enabled ? '1' : '0');
+      } catch (e) {}
+    }
+
+    let isRadiusEnabled = getStoredRadius();
+    applyRadius(isRadiusEnabled);
+
+    function handleKeyToggle(e) {
+      if (e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey && (e.key === 'b' || e.key === 'B' || e.code === 'KeyB')) {
+        e.preventDefault();
+        e.stopPropagation();
+        isRadiusEnabled = !isRadiusEnabled;
+        setStoredRadius(isRadiusEnabled);
+        applyRadius(isRadiusEnabled);
+        showToast(isRadiusEnabled ? '已开启 2px 极简微圆角' : '已恢复系统默认圆角');
+      }
+    }
+
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('keydown', handleKeyToggle, true);
+    }
+
+    window.__antigravityRadiusCleanup = () => {
+      applyRadius(false);
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('keydown', handleKeyToggle, true);
+      }
+      if (toastTimer) clearTimeout(toastTimer);
+      const container = typeof document !== 'undefined' && typeof document.getElementById === 'function'
+        ? document.getElementById('antigravity-border-toast-container')
+        : null;
+      if (container) container.remove();
+    };
+  })();
 
   if (document.readyState === 'loading') {
     window.addEventListener('DOMContentLoaded', run, { once: true });
